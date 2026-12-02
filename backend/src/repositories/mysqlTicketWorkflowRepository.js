@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { ApiError } from '../management/validation.js'
 import { requireActionRole, transition, workingStatuses } from '../tickets/workflow.js'
-import { ticketDetails, mapTicket } from '../tickets/ticketView.js'
+import { ticketDetails, mapTicket, employeeCanAccess } from '../tickets/ticketView.js'
 import { NOTIFICATION_TYPES } from '../notifications/service.js'
 
 export function createMySqlTicketWorkflowRepository(pool, { notifications } = {}) {
@@ -24,7 +24,7 @@ export function createMySqlTicketWorkflowRepository(pool, { notifications } = {}
           const [[ticket]] = await connection.execute('SELECT * FROM tickets WHERE id = ? FOR UPDATE', [id])
           if (!ticket) throw new ApiError(404, 'البلاغ غير موجود.')
           if (!['assign', 'claim'].includes(action)) {
-            const allowed = actor.role === 'employee' ? ticket.reporter_account_id === actor.id : ticket.assigned_technician_id === actor.id
+            const allowed = actor.role === 'employee' ? employeeCanAccess(ticket, actor) : ticket.assigned_technician_id === actor.id
             if (!allowed) throw new ApiError(404, 'البلاغ غير موجود.')
           }
           if (input.expectedVersion !== undefined && ticket.version !== input.expectedVersion) throw new ApiError(409, 'تم تعديل البلاغ. حدّث الصفحة وحاول مجددًا.')

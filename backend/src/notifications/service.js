@@ -43,8 +43,9 @@ export function createNotificationService() {
         predicate = "role = 'technician' AND id = ?"
         values = [ticket.assignedTechnicianId]
       } else if (type === NOTIFICATION_TYPES.RESOLVED) {
-        predicate = "(role = 'manager' OR id = ?)"
-        values = [ticket.reporterAccountId]
+        // Both the submitting account and an employee named in an "on behalf" ticket are told.
+        predicate = "(role = 'manager' OR id = ? OR (role = 'employee' AND id = ?))"
+        values = [ticket.reporterAccountId, ticket.reporterUserId]
       } else {
         predicate = "(role = 'manager' OR (role = 'technician' AND id = ?))"
         values = [ticket.assignedTechnicianId]

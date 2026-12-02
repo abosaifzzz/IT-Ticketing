@@ -114,3 +114,25 @@ test('permanent ticket references start at IT0 and preserve large integer precis
  assert.equal(mapTicket({ticket_sequence:'18446744073709551615'}).reference,'IT18446744073709551614')
  for(const field of ['reference','ticketSequence','ticket_sequence'])fails(()=>ticketInput({...valid,[field]:'IT0'},employee))
 })
+
+test('portal tickets may be filed on behalf of another employee account only', () => {
+  const portal = { categoryId: randomUUID(), title: 'عطل خيالي', description: 'تفاصيل' }
+  const colleague = randomUUID()
+  const input = ticketInput({ ...portal, createdFor: 'other', reporterUserId: colleague }, employee)
+  assert.equal(input.createdFor, 'other')
+  assert.equal(input.reporterUserId, colleague)
+  assert.equal(ticketInput(portal, employee).reporterUserId, null)
+  fails(() => ticketInput({ ...portal, createdFor: 'other' }, employee))
+  fails(() => ticketInput({ ...portal, reporterUserId: colleague }, employee))
+  fails(() => ticketInput({ ...portal, createdFor: 'other', reporterUserId: employee.id }, employee))
+  fails(() => ticketInput({ ...portal, createdFor: 'other', reporterUserId: colleague, reporterPhone: '01000000000' }, employee))
+})
+
+test('employee ticket scope covers the owner and the named colleague', async () => {
+  const { ticketScope, employeeCanAccess } = await import('../src/tickets/ticketView.js')
+  const scope = ticketScope(employee)
+  assert.match(scope.sql, /reporter_account_id = \? OR reporter_user_id = \?/)
+  assert.deepEqual(scope.values, [employee.id, employee.id])
+  assert.equal(employeeCanAccess({ reporter_account_id: randomUUID(), reporter_user_id: employee.id }, employee), true)
+  assert.equal(employeeCanAccess({ reporter_account_id: randomUUID(), reporter_user_id: randomUUID() }, employee), false)
+})

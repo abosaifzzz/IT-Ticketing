@@ -42,6 +42,7 @@ export function TicketDetailsModal({ ticket, onClose, onStatusChange, onAddComme
         <div><dt className="flex items-center gap-2 text-xs text-muted"><UserRound size={15} />المهندس المسؤول</dt><dd className="mt-1.5 text-sm font-bold text-ink">{ticket.assignedTechnician ?? 'لم يتم الإسناد بعد'}</dd></div>
         <div><dt className="text-xs text-muted">القسم</dt><dd className="mt-1.5 text-sm font-bold text-ink">{ticket.department || 'غير متاح'}</dd></div>
         <div><dt className="text-xs text-muted">مقدم الطلب</dt><dd className="mt-1.5 text-sm font-bold text-ink">{ticket.reporterName || 'غير متاح'}</dd></div>
+        {ticket.createdFor === 'other' && ticket.createdByName && <div><dt className="text-xs text-muted">سُجّل بالنيابة بواسطة</dt><dd className="mt-1.5 text-sm font-bold text-ink">{ticket.createdByName}</dd></div>}
         <div><dt className="text-xs text-muted">اسم المستخدم وقت البلاغ</dt><dd className="mt-1.5 text-sm font-bold text-ink">{ticket.reporterUsername || 'غير متاح'}</dd></div>
         <div><dt className="text-xs text-muted">الهاتف وقت البلاغ</dt><dd className="mt-1.5 text-sm font-bold text-ink">{ticket.reporterPhone || 'غير متاح'}</dd></div>{ticket.anydeskId && <div><dt className="text-xs text-muted">معرّف AnyDesk</dt><dd className="mt-1.5 text-sm font-bold text-ink"><bdi dir="ltr">{formatAnydeskId(ticket.anydeskId)}</bdi></dd></div>}
         <div><dt className="text-xs text-muted">تصنيف العطل</dt><dd className="mt-1.5 text-sm font-bold text-ink">{ticket.category ?? 'غير مصنف'}</dd></div>

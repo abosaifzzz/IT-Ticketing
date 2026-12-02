@@ -42,15 +42,19 @@ export function createProfileRepository(pool) {
    const item=await readProfile(c,id);await c.commit();return item
   }catch(error){await c.rollback();throw error}finally{c.release()}},
   async employeeOptions(query,actor){
-   if(!['technician','manager'].includes(actor.role))throw new ApiError(403,'غير مسموح.')
+   if(!['technician','manager','employee'].includes(actor.role))throw new ApiError(403,'غير مسموح.')
    if(Object.keys(query).some(k=>!['search','page'].includes(k))||typeof(query.search??'')!=='string'||(query.search??'').length>200||query.page!==undefined&&!/^[1-9]\d{0,4}$/.test(query.page))throw new ApiError(400,'بحث غير صالح.')
    const term=query.search?.trim()??'',page=Number(query.page??1),pageSize=25
-   const where="role='employee' AND (?='' OR LOCATE(?,full_name)>0 OR LOCATE(?,COALESCE(username,email))>0)"
-   const values=[term,term,term]
+   // Employees search colleagues for "on behalf" tickets: other active accounts, by name only, without contact data.
+   const colleague=actor.role==='employee'
+   const where=colleague
+    ?"role='employee' AND is_active=TRUE AND id<>? AND (?='' OR LOCATE(?,full_name)>0)"
+    :"role='employee' AND (?='' OR LOCATE(?,full_name)>0 OR LOCATE(?,COALESCE(username,email))>0)"
+   const values=colleague?[actor.id,term,term]:[term,term,term]
    const c=await pool.getConnection();try{await c.beginTransaction()
     const [[count]]=await c.execute('SELECT COUNT(*) n FROM users WHERE '+where,values)
     const [rows]=await c.query('SELECT id FROM users WHERE '+where+' ORDER BY full_name,id LIMIT ? OFFSET ?',[...values,pageSize,(page-1)*pageSize])
-    const items=[];for(const row of rows)items.push(await readProfile(c,row.id))
+    const items=[];for(const row of rows){const p=await readProfile(c,row.id);items.push(colleague?{id:p.id,fullName:p.fullName,departments:p.departments.filter(d=>d.isActive)}:p)}
     await c.commit();return {items,total:Number(count.n),page,pageSize}
    }catch(error){await c.rollback();throw error}finally{c.release()}
   },

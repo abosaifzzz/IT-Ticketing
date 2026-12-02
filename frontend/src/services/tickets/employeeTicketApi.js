@@ -14,9 +14,13 @@ export function createEmployeeTicketApi(client) {
       const [departments, categories, subcategories] = await Promise.all(['/departments', '/fault-categories', '/fault-subcategories'].map((path) => client.request(path, { signal })))
       return { departments: departments.items, categories: categories.items.map((category) => ({ ...category, subcategories: subcategories.items.filter((sub) => sub.categoryId === category.id) })) }
     },
+    // Other active employee accounts (name + active departments only) for "on behalf" tickets.
+    colleagueOptions(search = '', page = 1, signal) { return client.request('/user-options?' + new URLSearchParams({ search: search.trim(), page: String(page) }), { signal }) },
     create(form, clientRequestId) {
-      // Explicit allowlist. Ownership, source, status and actor fields are never submitted.
+      // Explicit allowlist. Ownership, source, status and actor fields are never submitted;
+      // the server derives the owner from the session. reporterUserId only names the affected colleague.
       const body = { categoryId: form.category,
+        ...(form.reportFor === 'other' ? { createdFor: 'other', reporterUserId: form.reporterUserId } : {}),
         title: deriveTicketTitle(form.description), description: form.description.trim(), clientRequestId,
         ...(form.departmentId ? { departmentId: form.departmentId } : {}),
         ...(form.anydeskId ? { anydeskId: form.anydeskId } : {}),

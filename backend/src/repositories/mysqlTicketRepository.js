@@ -3,6 +3,7 @@ import { isIP } from 'node:net'
 import { ApiError } from '../management/validation.js'
 import { mapTicket as map, mapTicketForUser, ticketScope as scope, ticketReadScope as readScope, ticketDetails as details } from '../tickets/ticketView.js'
 import { NOTIFICATION_TYPES } from '../notifications/service.js'
+import { recordAudit } from '../administration/audit.js'
 import { IT_TICKET_CATEGORY_LABEL, IT_TICKET_SUBCATEGORY_LABEL } from '../tickets/validation.js'
 
 // Strips the IPv4-mapped IPv6 prefix and rejects anything that is not a plain address.
@@ -45,15 +46,27 @@ export function createMySqlTicketRepository(pool, { notifications } = {}) {
         if (!actor?.is_active || actor.role !== user.role) throw new ApiError(403, 'الطلب غير مسموح.')
         const existing = await replay(connection, user, input.clientRequestId, fingerprint)
         if (existing) { await connection.commit(); return { item: existing, created: false } }
-        let reporterName = input.reporterName, departmentSelector = input.department,reporterUser=null,reporterPhone=input.reporterPhone??null
+        let reporterName = input.reporterName, departmentSelector = input.department,reporterUser=null,reporterPhone=input.reporterPhone??null,saveColleagueDepartment=false
         if(input.accountReporter){
-          const reporterId=input.source==='portal'?actor.id:input.reporterUserId
+          // Portal: personal tickets describe the submitter; "on behalf" tickets describe another employee account.
+          const personal=input.source==='portal'&&input.createdFor==='self'
+          const reporterId=personal?actor.id:input.reporterUserId
+          if(input.source==='portal'&&!personal){
+            const [[submitter]]=await connection.execute('SELECT phone,must_complete_profile FROM users WHERE id=? FOR SHARE',[actor.id])
+            if(submitter.must_complete_profile||!submitter.phone)throw new ApiError(400,'أكمل بيانات حسابك أولاً.')
+          }
           const [[selected]]=await connection.execute('SELECT id,username,email,full_name,role,is_active,phone,must_complete_profile FROM users WHERE id=? FOR SHARE',[reporterId])
           if(!selected?.is_active||selected.role!=='employee')throw new ApiError(400,'اختر حساب موظف نشطاً.')
-          if(input.source==='portal'&&(selected.must_complete_profile||!selected.phone))throw new ApiError(400,'أكمل بيانات حسابك أولاً.')
+          if(personal&&(selected.must_complete_profile||!selected.phone))throw new ApiError(400,'أكمل بيانات حسابك أولاً.')
           const [departments]=await connection.execute('SELECT d.id,d.name,d.is_active FROM user_departments ud JOIN departments d ON d.id=ud.department_id WHERE ud.user_id=? ORDER BY d.id FOR SHARE',[reporterId])
           const active=departments.filter(d=>d.is_active)
-          if(!active.length&&input.source==='portal')throw new ApiError(400,'لا توجد أقسام نشطة لهذا الموظف.')
+          if(!active.length&&personal)throw new ApiError(400,'لا توجد أقسام نشطة لهذا الموظف.')
+          // On behalf: a colleague who already set their department keeps it (the submitter may only pick among
+          // the colleague's own departments). A colleague without one gets the submitter's choice saved to their profile.
+          if(!active.length&&input.source==='portal'){
+            if(!departmentSelector?.id)throw new ApiError(400,'اختر قسم الموظف؛ لم يحدد قسمه بعد.')
+            saveColleagueDepartment=true
+          }
           if(!active.length&&!departmentSelector)throw new ApiError(400,'اختر القسم لهذا البلاغ؛ لم يحدد الموظف أقسامه بعد.')
           if(!departmentSelector&&active.length!==1)throw new ApiError(400,'اختر قسم البلاغ من أقسام الموظف.')
           const department=departmentSelector?active.find(d=>departmentSelector.id?d.id===departmentSelector.id:d.name===departmentSelector.name):active[0]
@@ -71,6 +84,10 @@ export function createMySqlTicketRepository(pool, { notifications } = {}) {
           departmentSelector = { id: employee.department_id }
         }
         const department = await activeReference(connection, 'departments', departmentSelector)
+        if (saveColleagueDepartment) {
+          await connection.execute('INSERT IGNORE INTO user_departments (user_id, department_id) VALUES (?, ?)', [reporterUser.id, department.id])
+          await recordAudit(connection, { actor: { id: actor.id, role: actor.role }, action: 'users.profile.department_set_on_behalf', module: 'users', entityId: reporterUser.id, after: { departmentIds: [department.id] } })
+        }
         if (input.reporterEmployeeId && input.department?.name && input.department.name !== department.name) throw new ApiError(400, 'القسم غير مطابق للموظف.')
         // IT tickets are manager commands without a fault category.
         const internal = input.requesterType === 'it_internal'
@@ -97,7 +114,7 @@ export function createMySqlTicketRepository(pool, { notifications } = {}) {
           status, assigned_technician_id, assigned_technician_name, assigned_at, assigned_by_manager_id,
           assigned_by_manager_name, client_request_id, request_fingerprint, created_at, updated_at,reporter_user_id,reporter_username,reporter_phone,anydesk_id,reporter_ip
         ) VALUES (${Array(34).fill('?').join(', ')})`,
-        [id, reporterUser?.id??(input.source === 'portal' ? actor.id : null), reporterName, input.employeeNumber, department?.id ?? null, department?.name ?? null,
+        [id, input.source === 'portal' ? actor.id : reporterUser?.id ?? null, reporterName, input.employeeNumber, department?.id ?? null, department?.name ?? null,
           category?.id ?? null, category?.name ?? IT_TICKET_CATEGORY_LABEL, subcategory?.id ?? null, subcategory?.name ?? (internal ? IT_TICKET_SUBCATEGORY_LABEL : 'عام'), input.title, input.description,
           input.source, input.createdFor, input.requesterType, input.managementPosition, actor.id, actor.full_name, actor.role,
           engineer ? 'assigned' : 'new', engineer?.id ?? null, engineer?.full_name ?? null, engineer ? now : null,

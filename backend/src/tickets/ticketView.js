@@ -26,7 +26,8 @@ export function mapTicketForUser(row, user) {
 }
 
 export function ticketScope(user) {
-  if (user.role === 'employee') return { sql: 'reporter_account_id = ?', values: [user.id] }
+  // The submitting account owns the ticket; an employee named in an "on behalf" ticket may also follow it.
+  if (user.role === 'employee') return { sql: '(reporter_account_id = ? OR reporter_user_id = ?)', values: [user.id, user.id] }
   if (user.role === 'technician') return { sql: 'assigned_technician_id = ?', values: [user.id] }
   if (user.role === 'manager') return { sql: '1 = 1', values: [] }
   throw new ApiError(403, 'الطلب غير مسموح.')
@@ -34,6 +35,10 @@ export function ticketScope(user) {
 
 // Engineers may inspect the shared queue, but workflow mutations remain scoped
 // to the engineer actually assigned to the ticket in the workflow repository.
+export function employeeCanAccess(row, user) {
+  return row.reporter_account_id === user.id || row.reporter_user_id === user.id
+}
+
 export function ticketReadScope(user) {
   if (user.role === 'technician' || user.role === 'manager') return { sql: '1 = 1', values: [] }
   return ticketScope(user)

@@ -69,8 +69,10 @@ export function ticketInput(body, user) {
   const reporterPhone=body.reporterPhone===undefined?null:phoneInput(body.reporterPhone)
   if(!accountReporter&&body.reporterUserId!==undefined)invalid()
   if(body.assignedTechnicianId&&user.role!=='manager')throw new ApiError(403,'لا يمكنك إسناد البلاغ.')
-  if(source==='portal'&&(body.reporterUserId!==undefined||createdFor!=='self'))invalid()
-  const reporterUserId=source==='manual'&&accountReporter?uuid(body.reporterUserId):null
+  // Portal "on behalf" tickets name another employee account; personal tickets never accept one.
+  if(source==='portal'&&createdFor==='self'&&body.reporterUserId!==undefined)invalid()
+  const reporterUserId=(source==='manual'&&accountReporter)||(source==='portal'&&createdFor==='other')?uuid(body.reporterUserId):null
+  if(source==='portal'&&createdFor==='other'&&reporterUserId===user.id)throw new ApiError(400,'اختر "طلب شخصي" إذا كانت المشكلة تخصك.')
   const reporterEmployeeId = accountReporter?null:body.reporterEmployeeId === undefined ? null : uuid(body.reporterEmployeeId)
   if (reporterEmployeeId && requesterType !== 'employee') invalid()
   if (requesterType === 'top_management' && (body.departmentId !== undefined || body.department !== undefined)) invalid()
