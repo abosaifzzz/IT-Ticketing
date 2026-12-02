@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint .",
+    "test": "node --test src/lib/uuid.test.js",
     "verify:auth": "node scripts/verify-auth.mjs",
     "verify:administration": "node scripts/verify-administration.mjs",
     "verify:admin-dialog-browser": "node scripts/verify-admin-dialog-browser.mjs",

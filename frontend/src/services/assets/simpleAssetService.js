@@ -1,3 +1,4 @@
+import { uuid } from '../../lib/uuid.js'
 import {httpClient} from '../auth/authService.js'
 
 const root = '/asset-management/simple'
@@ -12,7 +13,7 @@ export const movementLabels = Object.freeze({STOCK_ISSUE:'صرف من المخز
 
 export function createSimpleAssetService(client) {
   const item = async (url, options) => (await client.request(url, options)).item
-  const write = (url, body, method = 'POST', key) => item(url, {method, body: {...body, clientRequestId: key ?? crypto.randomUUID()}})
+  const write = (url, body, method = 'POST', key) => item(url, {method, body: {...body, clientRequestId: key ?? uuid()}})
   return {
     dashboard(filters = {}, signal) { return client.request(`${root}/dashboard?${query(filters)}`, {signal}) },
     list(kind, filters = {}, signal) { return client.request(`${path(kind)}?${query(filters)}`, {signal}) },

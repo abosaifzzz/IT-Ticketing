@@ -1,3 +1,4 @@
+import { uuid } from '../../../lib/uuid'
 import { CircleUserRound, UserRoundPlus } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -77,9 +78,10 @@ export function CreateTicketApi() {
     if (!anydesk.valid) { setError(ANYDESK_ERROR); return }
     const payload = { category: form.category, subcategory: form.subcategory, description: form.description, ...(chooseDepartment ? { departmentId: form.departmentId } : {}), ...(anydesk.value ? { anydeskId: anydesk.value } : {}), ...(onBehalf ? { reportFor, reporterUserId: colleague.id } : {}) }
     const fingerprint = JSON.stringify(payload)
-    if (request.current?.fingerprint !== fingerprint) request.current = { fingerprint, key: crypto.randomUUID() }
     lock.current = true; setBusy(true); setError('')
-    try { await service.create(payload, request.current.key); navigate('/employee', { replace: true, state: { ticketSubmitted: true } }) }
+    try {
+      if (request.current?.fingerprint !== fingerprint) request.current = { fingerprint, key: uuid() }
+      await service.create(payload, request.current.key); navigate('/employee', { replace: true, state: { ticketSubmitted: true } }) }
     catch (failure) { setError(failure.message); if (failure.status === 400) { profile.refresh(); if (onBehalf) setColleague(null) } }
     finally { lock.current = false; setBusy(false) }
   }

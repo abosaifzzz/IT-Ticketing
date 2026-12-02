@@ -1,3 +1,4 @@
+import { uuid } from '../../lib/uuid'
 import {useRef,useState} from 'react'
 import {Link} from 'react-router-dom'
 import {Button} from '../../components/ui/Button'
@@ -7,11 +8,11 @@ import {simpleAssetService as service, serialModes} from '../../services/assets/
 const empty={name:'',prefix:'',serialMode:'OPTIONAL',uniqueSerial:true,isActive:true}
 export function AssetTypesPage(){
  const [search,setSearch]=useState(''),[page,setPage]=useState(1),[editing,setEditing]=useState(null),[form,setForm]=useState(empty),[busy,setBusy]=useState(false),[error,setError]=useState('')
- const key=useRef(crypto.randomUUID())
+ const key=useRef(uuid())
  const query=useApiQuery(`simple-types:${search}:${page}`,signal=>service.list('types',{search,page,pageSize:25},signal))
- const start=row=>{setEditing(row?.id??'new');setForm(row?{name:row.name,prefix:row.prefix,serialMode:row.serialMode,uniqueSerial:row.uniqueSerial,isActive:row.isActive}:empty);key.current=crypto.randomUUID();setError('')}
+ const start=row=>{setEditing(row?.id??'new');setForm(row?{name:row.name,prefix:row.prefix,serialMode:row.serialMode,uniqueSerial:row.uniqueSerial,isActive:row.isActive}:empty);key.current=uuid();setError('')}
  const save=async event=>{event.preventDefault();if(busy)return;setBusy(true);setError('');try{const body={name:form.name.trim(),serialMode:form.serialMode,uniqueSerial:form.uniqueSerial,...(editing==='new'?{prefix:form.prefix.trim().toUpperCase()||undefined}:{isActive:form.isActive})};await (editing==='new'?service.create('types',body,key.current):service.update('types',editing,body,key.current));setEditing(null);query.refresh()}catch(failure){setError(failure.message)}finally{setBusy(false)}}
- const remove=async row=>{if(!window.confirm(`تعطيل النوع «${row.name}»؟ ستبقى الأصول السابقة محفوظة.`))return;setBusy(true);setError('');try{await service.remove('types',row.id,{},crypto.randomUUID());query.refresh()}catch(failure){setError(failure.message)}finally{setBusy(false)}}
+ const remove=async row=>{if(!window.confirm(`تعطيل النوع «${row.name}»؟ ستبقى الأصول السابقة محفوظة.`))return;setBusy(true);setError('');try{await service.remove('types',row.id,{},uuid());query.refresh()}catch(failure){setError(failure.message)}finally{setBusy(false)}}
 return <div className="mx-auto max-w-6xl"><div className="page-heading"><div><p className="eyebrow">الأصول التقنية</p><h1>أنواع الأصول</h1><p>سياسة الرقم المسلسل قابلة للتعديل لكل نوع، دون تغيير أرقام الأصول الموجودة.</p></div><div className="flex gap-2"><Button as={Link} to="/it/assets" variant="secondary">العودة إلى الأصول</Button><Button onClick={()=>start(null)}>إضافة نوع</Button></div></div>
  <section className="content-card mb-4"><label><span className="field-label">بحث عن نوع</span><input className="field-input" value={search} onChange={e=>{setSearch(e.target.value);setPage(1)}}/></label></section>
  {error&&<p className="content-card mb-4 text-red-700 dark:text-red-300" role="alert">{error}</p>}

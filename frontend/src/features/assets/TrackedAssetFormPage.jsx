@@ -1,3 +1,4 @@
+import { uuid } from '../../lib/uuid'
 import {useRef,useState} from 'react'
 import {Link,useNavigate,useParams} from 'react-router-dom'
 import {Button} from '../../components/ui/Button'
@@ -16,7 +17,7 @@ export function TrackedAssetFormPage(){
  return <Editor key={id??'new'} data={query.data}/>
 }
 function Editor({data}){
- const existing=data.asset,navigate=useNavigate(),key=useRef(crypto.randomUUID())
+ const existing=data.asset,navigate=useNavigate(),key=useRef(uuid())
  const [form,setForm]=useState(existing?{...empty,...existing,custodianId:existing.custodianId??''}:empty)
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
  const departments=useApiQuery('simple-asset-departments',signal=>employeeDirectoryService.departments(signal))
@@ -24,7 +25,7 @@ function Editor({data}){
  const mode=type?.serialMode??'DISABLED'
  const quantityLocked=isQuantityLocked(existing)
  const serialLimitsQuantity=mode==='REQUIRED'||Boolean(form.serialNumber?.trim())
- const set=(name,value)=>{key.current=crypto.randomUUID();setForm(old=>updateAssetFormField(old,name,value,data.types));setError('')}
+ const set=(name,value)=>{key.current=uuid();setForm(old=>updateAssetFormField(old,name,value,data.types));setError('')}
  const save=async event=>{event.preventDefault();if(busy)return;setBusy(true);setError('');try{
    if(!type)throw new Error('اختر نوع أصل نشطًا.')
    if(form.custodianType!=='none'&&!form.custodianId)throw new Error('اختر صاحب العهدة من النتائج.')

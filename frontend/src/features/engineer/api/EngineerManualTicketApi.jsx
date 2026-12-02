@@ -1,3 +1,4 @@
+import { uuid } from '../../../lib/uuid'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '../../../components/ui/Button'
@@ -56,8 +57,9 @@ export function EngineerManualTicketApi({ service = engineerTicketService, manag
     lock.current = true; setBusy(true); setError('')
     const payload = { ...form, anydeskId: anydesk.value, ...(form.requesterType === 'employee' ? { reporterUserId: selectedEmployee.id, departmentId: form.departmentId, reporterPhone: !selectedEmployee.phone ? ticketPhone : '' } : {}) }
     const fingerprint = JSON.stringify(payload)
-    if (request.current?.fingerprint !== fingerprint) request.current = { fingerprint, key: crypto.randomUUID() }
-    try { const ticket = await service.manual(payload, request.current.key); setSaved(ticket); setForm(initial); clearEmployee(); setOpen(false); request.current = null }
+    try {
+      if (request.current?.fingerprint !== fingerprint) request.current = { fingerprint, key: uuid() }
+      const ticket = await service.manual(payload, request.current.key); setSaved(ticket); setForm(initial); clearEmployee(); setOpen(false); request.current = null }
     catch (failure) { setError(failure.message); if (failure.status === 400 && form.requesterType === 'employee') employees.refresh(true) }
     finally { lock.current = false; setBusy(false) }
   }

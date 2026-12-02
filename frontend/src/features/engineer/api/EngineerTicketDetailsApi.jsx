@@ -1,3 +1,4 @@
+import { uuid } from '../../../lib/uuid'
 import { formatReporterIp } from '../../../services/tickets/formatReporterIp'
 import { formatAnydeskId } from '../../../services/tickets/anydesk'
 import { formatTicketReference } from '../../../services/tickets/formatTicketReference.js'
@@ -63,8 +64,8 @@ export function EngineerTicketDetailsApi() {
     event.preventDefault()
     if (!selected) return
     // One retry key per chosen asset, so a lost response cannot record the link twice.
-    if (linkKey.current?.assetId !== selected) linkKey.current = { assetId: selected, key: crypto.randomUUID() }
-    if (await run(async () => { await service.linkAsset(ticket, selected, linkKey.current.key); return service.details(ticket.id) }, 'تم ربط الأصل بالتذكرة مع حفظ اسم المهندس ووقت الربط.')) { setSelected(''); linkKey.current = null }
+    // Generated inside run() so a failure is reported through the page's normal error display.
+    if (await run(async () => { if (linkKey.current?.assetId !== selected) linkKey.current = { assetId: selected, key: uuid() }; await service.linkAsset(ticket, selected, linkKey.current.key); return service.details(ticket.id) }, 'تم ربط الأصل بالتذكرة مع حفظ اسم المهندس ووقت الربط.')) { setSelected(''); linkKey.current = null }
   }
   if (query.status === 'loading') return <p role="status" className="content-card">جارٍ تحميل التذكرة...</p>
   if (!ticket || [403, 404].includes(query.error?.status)) return <section className="content-card text-center"><h1 className="text-2xl font-extrabold text-ink">التذكرة غير متاحة</h1><p role="alert" className="mt-3 text-muted">{query.error && ![403, 404].includes(query.error.status) ? query.error.message : 'لم يتم العثور على التذكرة.'}</p><Button className="mt-4" onClick={() => query.refresh()}>إعادة المحاولة</Button><Link className="mt-4 block text-primary-600" to="/technician/tickets">العودة إلى جميع التذاكر</Link></section>

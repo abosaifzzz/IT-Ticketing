@@ -1,3 +1,4 @@
+import { uuid } from '../../lib/uuid'
 import {useRef,useState} from 'react'
 import {Link,useParams} from 'react-router-dom'
 import {Button} from '../../components/ui/Button'
@@ -7,14 +8,14 @@ import {useAssetPeopleOptions} from '../../services/assets/useAssetPeopleOptions
 import {AssetEmployeeSearch} from './AssetEmployeeSearch'
 
 export function AssetGroupDetailsPage(){
- const {id}=useParams(),people=useAssetPeopleOptions(),key=useRef(crypto.randomUUID())
+ const {id}=useParams(),people=useAssetPeopleOptions(),key=useRef(uuid())
  const [search,setSearch]=useState(''),[assetId,setAssetId]=useState(''),[oldId,setOldId]=useState(''),[replacementId,setReplacementId]=useState('')
  const [ownerType,setOwnerType]=useState('none'),[ownerId,setOwnerId]=useState(''),[returnCondition,setReturnCondition]=useState('USED'),[overrides,setOverrides]=useState({}),[returnNote,setReturnNote]=useState(''),[repairConfirmed,setRepairConfirmed]=useState(false)
  const [editing,setEditing]=useState(false),[groupName,setGroupName]=useState(''),[groupDescription,setGroupDescription]=useState('')
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const group=useApiQuery(`simple-group:${id}`,signal=>service.detail('groups',id,signal))
  const assets=useApiQuery(`simple-group-candidates:${search}`,signal=>service.list('assets',{search,assigned:false,pageSize:100},signal))
- const resetKey=()=>{key.current=crypto.randomUUID()}
+ const resetKey=()=>{key.current=uuid()}
  const run=async(action,body,message)=>{if(busy)return;setBusy(true);setError('');setNotice('');try{await service.action('groups',id,action,{...body,expectedVersion:group.data.version},key.current);resetKey();setAssetId('');setOldId('');setReplacementId('');await group.refresh();await assets.refresh();setNotice(message)}catch(failure){setError(failure.message)}finally{setBusy(false)}}
  const saveGroup=async event=>{event.preventDefault();if(busy)return;setBusy(true);setError('');setNotice('');try{await service.update('groups',id,{name:groupName.trim(),description:groupDescription.trim(),expectedVersion:group.data.version},key.current);resetKey();setEditing(false);await group.refresh();setNotice('حُفظت بيانات المجموعة.')}catch(failure){setError(failure.message)}finally{setBusy(false)}}
  if(group.status==='loading')return <p className="content-card" role="status">جارٍ تحميل المجموعة...</p>
