@@ -13,6 +13,11 @@ const patterns = Object.freeze({
     { frequency: 523.25, offset: 0, duration: 0.28 },
     { frequency: 659.25, offset: 0.32, duration: 0.28 },
   ]),
+  // Employee updates on their own tickets: engineer started, suspended, solved.
+  ticket_update: Object.freeze([
+    { frequency: 783.99, offset: 0, duration: 0.2 },
+    { frequency: 987.77, offset: 0.22, duration: 0.3 },
+  ]),
 })
 
 let audioContext = null

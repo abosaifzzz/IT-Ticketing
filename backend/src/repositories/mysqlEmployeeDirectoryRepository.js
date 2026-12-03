@@ -17,7 +17,8 @@ export function createMySqlEmployeeDirectoryRepository(pool) {
   return {
     async list(search = '', page = 1, { options = false } = {}) {
       const term = search.trim()
-      const where = `e.is_active = TRUE ${options ? 'AND d.is_active = TRUE' : ''} AND (? = '' OR LOCATE(?, e.full_name) > 0)`
+      // Custodian records linked to login accounts (migration 025) are not part of the manual directory.
+      const where = `e.is_active = TRUE AND e.user_id IS NULL ${options ? 'AND d.is_active = TRUE' : ''} AND (? = '' OR LOCATE(?, e.full_name) > 0)`
       const parameters = [term, term]
       const connection = await pool.getConnection()
       try {

@@ -8,6 +8,7 @@ export const EVENT_NAMES = Object.freeze({
   TICKET_UPDATED: 'ticket:updated',
   TICKET_COMMENT_ADDED: 'ticket:comment-added',
   TICKET_ASSIGNED: 'ticket:assigned',
+  TICKET_PENDING: 'ticket:pending',
   TICKET_RESOLVED: 'ticket:resolved',
   TICKET_REOPENED: 'ticket:reopened',
   TICKET_FEEDBACK: 'ticket:feedback',

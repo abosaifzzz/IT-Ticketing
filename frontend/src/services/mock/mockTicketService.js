@@ -356,6 +356,8 @@ export const mockTicketService = {
     localStorageAdapter.set(STORAGE_KEY, tickets);
     if (updatedTicket)
       appEvents.publish(EVENT_NAMES.TICKET_UPDATED, updatedTicket);
+    if (updatedTicket?.status === "pending" && changes.status === "pending")
+      appEvents.publish(EVENT_NAMES.TICKET_PENDING, updatedTicket);
     return updatedTicket;
   },
   addEmployeeComment(id, { employeeAccountId, authorName, text }) {

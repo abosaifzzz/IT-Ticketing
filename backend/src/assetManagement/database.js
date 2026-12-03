@@ -18,7 +18,28 @@ export async function defaultWarehouse(c, locationId) {
   if (rows.length !== 1) bad('Configure one active main warehouse or supply an explicit location', 409)
   return rows[0]
 }
-export async function owner(c,{custodianType='none',employeeId=null,departmentId=null}){if(custodianType==='employee'){const e=await active(c,'employee_directory',employeeId);if(departmentId&&departmentId!==e.department_id)bad('Employee and department do not match');departmentId=e.department_id}else if(employeeId)bad();if(custodianType==='none'){if(departmentId)bad('Unassigned custody cannot name a department');return {custodian_type:'none',employee_id:null,department_id:null}}await active(c,'departments',departmentId);return {custodian_type:custodianType,employee_id:employeeId,department_id:departmentId}}
+// Employee custody names an employee login account (migration 025), including accounts that never signed in.
+// The account gets a linked employee_directory record with the same ID, so asset, custody and group references
+// and their history keep one reference table. Older IDs that are not accounts still resolve to legacy directory records.
+// Returns the department to record: the requested one if it belongs to the employee, else their first active one, else null.
+async function employeeCustodian(c,employeeId,departmentId){
+ const [[account]]=await c.execute("SELECT id,full_name,is_active FROM users WHERE id=? AND role='employee' FOR SHARE",[employeeId])
+ if(!account){
+  const legacy=await active(c,'employee_directory',employeeId)
+  if(departmentId&&departmentId!==legacy.department_id)bad('Employee and department do not match')
+  if(legacy.department_id)await active(c,'departments',legacy.department_id)
+  return legacy.department_id??null
+ }
+ if(!account.is_active)bad('Choose an active reference')
+ const [departments]=await c.execute('SELECT d.id FROM user_departments ud JOIN departments d ON d.id=ud.department_id WHERE ud.user_id=? AND d.is_active=TRUE ORDER BY d.name,d.id FOR SHARE',[account.id])
+ const ids=departments.map(row=>row.id)
+ if(departmentId&&!ids.includes(departmentId))bad('Employee and department do not match')
+ const now=new Date()
+ await c.execute(`INSERT INTO employee_directory (id,full_name,department_id,is_active,created_by_account_id,created_at,updated_at,user_id) VALUES (?,?,?,TRUE,?,?,?,?)
+  ON DUPLICATE KEY UPDATE full_name=VALUES(full_name),department_id=VALUES(department_id),is_active=TRUE,updated_at=VALUES(updated_at)`,[account.id,account.full_name,ids[0]??null,account.id,now,now,account.id])
+ return departmentId??ids[0]??null
+}
+export async function owner(c,{custodianType='none',employeeId=null,departmentId=null}){if(custodianType==='employee'){if(!employeeId)bad('Choose an active reference');return {custodian_type:'employee',employee_id:employeeId,department_id:await employeeCustodian(c,employeeId,departmentId)}}else if(employeeId)bad();if(custodianType==='none'){if(departmentId)bad('Unassigned custody cannot name a department');return {custodian_type:'none',employee_id:null,department_id:null}}await active(c,'departments',departmentId);return {custodian_type:custodianType,employee_id:employeeId,department_id:departmentId}}
 export async function ticket(c,id,_actor){if(!id)return;const [[t]]=await c.execute('SELECT assigned_technician_id FROM tickets WHERE id=? FOR SHARE',[id]);if(!t)bad('Ticket not found',404)}
 const assetNotificationLabels={ISSUE:'تسليم أصل بانتظار تأكيد الاستلام',RETURN:'إرجاع أصل',TRANSFER:'نقل عهدة',REPLACE:'استبدال أصل',LOW_STOCK:'تنبيه انخفاض المخزون',MAINTENANCE_REQUEST:'طلب صيانة أصل',MAINTENANCE_UPDATE:'تحديث صيانة أصل',REVIEW:'جرد بانتظار المراجعة',FINALIZE:'اعتماد نتائج الجرد',WORKSTATION_ATTACH:'تسليم مكون محطة عمل بانتظار تأكيد الاستلام',RESERVE:'حجز أصل',RELEASE_RESERVATION:'إلغاء حجز أصل',RECEIVE:'إضافة مخزون',RETIRE:'استبعاد أصل',INVENTORY_ADJUSTMENT:'تسوية مخزون معتمدة'}
 export async function notify(c,eventId,entityType,entityId,action,now){await insert(c,'notification_events',{id:eventId,ticket_id:null,type:'asset_event',title:'إدارة الأصول',message:(assetNotificationLabels[action]??'تحديث سجل الأصول')+' '+entityId,created_at:now,resource_type:entityType,resource_id:entityId});const [recipients]=await c.query("SELECT id FROM users WHERE is_active=TRUE AND role IN ('technician','manager') ORDER BY id FOR SHARE");for(const r of recipients){await lockNotificationAccount(c,r.id);await insert(c,'notifications',{id:randomUUID(),event_id:eventId,recipient_id:r.id,created_revision:await advanceNotificationRevision(c,r.id),created_at:now})}}

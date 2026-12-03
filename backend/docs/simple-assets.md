@@ -207,3 +207,12 @@ This supersedes the earlier rule that custody applies to every unit of a multi-u
 - `RETURN` on a held record merges its units back into the original stock record when type/brand/model/condition/location match (otherwise into a new stock record) and archives the held record. The response is the stock record plus `mergedFromAssetId`.
 - `POST /assets/:id/receive` with `quantity` (and optional `notes`) adds units to an unassigned, ungrouped, unserialized record and marks it as stock. Serialized devices (e.g. PC cases) are still registered one record each.
 - Movements: STOCK_ISSUE, ASSIGN, MERGE_TO_WAREHOUSE, GROUP_STOCK_RETURN, STOCK_RECEIVE.
+
+## Employee custodians are login accounts (2026-12-03, migration 025)
+
+`GET /api/asset-management/simple/people?search=&page=` (engineers and managers only) returns every active employee login account, including accounts that never signed in or completed their profile: `{items:[{id,fullName,username,departmentName}],total,page,pageSize:25}`. `departmentName` lists active departments and may be empty. Use the returned `id` as `custodianId` with `custodianType: 'employee'`.
+
+The imported roster retired the old employee directory, so it can no longer supply custodians. On assignment the server creates or refreshes a linked `employee_directory` record whose ID equals the account ID (`user_id` column), so existing foreign keys, joins and history keep working. Linked records are excluded from `/api/employees` and from legacy ticket reporter selection. Employee custody records the account's first active department by name, or no department: migration 025 relaxes the asset and custody checks for that. Older custody that names retired directory records is unchanged.
+
+Apply migration 025 with an administrator MySQL account (it alters `employee_directory`, `am_assets` and `am_custody`). The runtime account needs `INSERT, UPDATE` on `employee_directory` and `SELECT` on `users`, `user_departments` and `departments`, which the local migration workflow already grants.
+

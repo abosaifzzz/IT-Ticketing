@@ -12,6 +12,8 @@ export const NOTIFICATION_TYPES = Object.freeze({
   TICKET_RESOLVED: 'ticket_resolved',
   TICKET_REOPENED: 'ticket_reopened',
   TICKET_FEEDBACK: 'ticket_feedback',
+  TICKET_STARTED: 'ticket_started',
+  TICKET_PENDING: 'ticket_pending',
 })
 
 export const notificationTypeLabels = Object.freeze({
@@ -20,6 +22,8 @@ export const notificationTypeLabels = Object.freeze({
   [NOTIFICATION_TYPES.TICKET_RESOLVED]: 'تم حل البلاغ',
   [NOTIFICATION_TYPES.TICKET_REOPENED]: 'إعادة فتح البلاغ',
   [NOTIFICATION_TYPES.TICKET_FEEDBACK]: 'تقييم خدمة',
+  [NOTIFICATION_TYPES.TICKET_STARTED]: 'بدء العمل على البلاغ',
+  [NOTIFICATION_TYPES.TICKET_PENDING]: 'تعليق البلاغ',
 })
 
 let initialized = false
@@ -53,6 +57,8 @@ function notificationCopy(type, ticket) {
     [NOTIFICATION_TYPES.TICKET_RESOLVED]: ['تم حل البلاغ', `تم تسجيل حل البلاغ ${reference}`],
     [NOTIFICATION_TYPES.TICKET_REOPENED]: ['أُعيد فتح البلاغ', `أفاد الموظف بأن مشكلة البلاغ ${reference} ما زالت موجودة`],
     [NOTIFICATION_TYPES.TICKET_FEEDBACK]: ['تم استلام تقييم خدمة', `تم تسجيل تقييم مرتبط بالبلاغ ${reference}`],
+    [NOTIFICATION_TYPES.TICKET_STARTED]: ['بدأ العمل على بلاغك', ticket.assignedTechnician ? `تم إسناد بلاغك ${reference} إلى المهندس ${ticket.assignedTechnician} وجارٍ العمل عليه` : `تم إسناد بلاغك ${reference} إلى مهندس وجارٍ العمل عليه`],
+    [NOTIFICATION_TYPES.TICKET_PENDING]: ['تم تعليق بلاغك', ticket.pendingReason ? `تم تعليق البلاغ ${reference} مؤقتًا. السبب: ${ticket.pendingReason}` : `تم تعليق البلاغ ${reference} مؤقتًا`],
   }
   return copy[type]
 }
@@ -86,6 +92,12 @@ function handleTicketCreated(ticket) {
 
 function handleTicketAssigned(ticket) {
   createNotifications(NOTIFICATION_TYPES.TICKET_ASSIGNMENT, ticket, [ticket.assignedTechnicianId], 'assignment')
+  // The reporting employee learns an engineer has taken the ticket; it is never assigned to them.
+  createNotifications(NOTIFICATION_TYPES.TICKET_STARTED, ticket, [ticket.reporterAccountId], 'ticket_update')
+}
+
+function handleTicketPending(ticket) {
+  createNotifications(NOTIFICATION_TYPES.TICKET_PENDING, ticket, [ticket.reporterAccountId], 'ticket_update')
 }
 
 function handleTicketResolved(ticket) {
@@ -115,6 +127,7 @@ export const notificationService = {
     unsubscribers = [
       appEvents.subscribe(EVENT_NAMES.TICKET_CREATED, handleTicketCreated),
       appEvents.subscribe(EVENT_NAMES.TICKET_ASSIGNED, handleTicketAssigned),
+      appEvents.subscribe(EVENT_NAMES.TICKET_PENDING, handleTicketPending),
       appEvents.subscribe(EVENT_NAMES.TICKET_RESOLVED, handleTicketResolved),
       appEvents.subscribe(EVENT_NAMES.TICKET_REOPENED, handleTicketReopened),
       appEvents.subscribe(EVENT_NAMES.TICKET_FEEDBACK, handleTicketFeedback),

@@ -16,6 +16,8 @@ export function createSimpleAssetService(client) {
   const write = (url, body, method = 'POST', key) => item(url, {method, body: {...body, clientRequestId: key ?? uuid()}})
   return {
     dashboard(filters = {}, signal) { return client.request(`${root}/dashboard?${query(filters)}`, {signal}) },
+    // Asset custodians: all active employee login accounts, including ones that never signed in.
+    people(search = '', page = 1, signal) { return client.request(`${root}/people?${query({search: search.trim(), page})}`, {signal}) },
     list(kind, filters = {}, signal) { return client.request(`${path(kind)}?${query(filters)}`, {signal}) },
     detail(kind, id, signal) { return item(path(kind, id), {signal}) },
     create(kind, body, key) { return write(path(kind), body, 'POST', key) },

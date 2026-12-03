@@ -1,4 +1,4 @@
-export const apiNotificationLabels=Object.freeze({new_ticket:'بلاغ جديد',ticket_assignment:'إسناد بلاغ',ticket_resolved:'تم حل البلاغ',ticket_reopened:'إعادة فتح البلاغ',asset_event:'تحديث الأصول التقنية'})
+export const apiNotificationLabels=Object.freeze({new_ticket:'بلاغ جديد',ticket_assignment:'إسناد بلاغ',ticket_resolved:'تم حل البلاغ',ticket_reopened:'إعادة فتح البلاغ',ticket_started:'بدء العمل على البلاغ',ticket_pending:'تعليق البلاغ',asset_event:'تحديث الأصول التقنية'})
 export function notificationRoute(item,role){
  if(!['employee','technician','manager'].includes(role))return null
  if(item.type==='asset_event'&&role!=='employee'){

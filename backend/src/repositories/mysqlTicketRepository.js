@@ -76,7 +76,7 @@ export function createMySqlTicketRepository(pool, { notifications } = {}) {
           reporterPhone=selected.phone??reporterPhone
         }
         if (input.reporterEmployeeId) {
-          const [[employee]] = await connection.execute('SELECT full_name, department_id, is_active FROM employee_directory WHERE id=? FOR SHARE', [input.reporterEmployeeId])
+          const [[employee]] = await connection.execute('SELECT full_name, department_id, is_active FROM employee_directory WHERE id=? AND user_id IS NULL FOR SHARE', [input.reporterEmployeeId])
           if (!employee?.is_active) throw new ApiError(400, 'اختر موظفًا نشطًا من القائمة.')
           if ((reporterName && reporterName !== employee.full_name) || input.employeeNumber ||
             (departmentSelector?.id && departmentSelector.id !== employee.department_id)) throw new ApiError(400, 'بيانات الموظف والقسم غير متطابقة. أعد الاختيار.')
@@ -129,7 +129,10 @@ export function createMySqlTicketRepository(pool, { notifications } = {}) {
         const [[row]] = await connection.execute('SELECT * FROM tickets WHERE id = ?', [id])
         if (notifications) {
           await notifications.record(connection, { eventId: createdEventId, type: NOTIFICATION_TYPES.NEW_TICKET, ticket: map(row), now })
-          if (assignmentEventId) await notifications.record(connection, { eventId: assignmentEventId, type: NOTIFICATION_TYPES.ASSIGNMENT, ticket: map(row), now })
+          if (assignmentEventId) {
+            await notifications.record(connection, { eventId: assignmentEventId, type: NOTIFICATION_TYPES.ASSIGNMENT, ticket: map(row), now })
+            await notifications.record(connection, { eventId: assignmentEventId, type: NOTIFICATION_TYPES.STARTED, ticket: map(row), now })
+          }
         }
         const item = await details(connection, row, user)
         await connection.commit()

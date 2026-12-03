@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { ApiError } from '../management/validation.js'
 import { requireActionRole, transition, workingStatuses } from '../tickets/workflow.js'
 import { ticketDetails, mapTicket, employeeCanAccess } from '../tickets/ticketView.js'
-import { NOTIFICATION_TYPES } from '../notifications/service.js'
+import { notificationTypesForHistory } from '../notifications/service.js'
 
 export function createMySqlTicketWorkflowRepository(pool, { notifications } = {}) {
   return {
@@ -95,9 +95,7 @@ export function createMySqlTicketWorkflowRepository(pool, { notifications } = {}
               (id, ticket_id, type, status, actor_account_id, actor_name, actor_role, occurred_at, sequence_number, note, visibility, event_data)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [eventId, id, entry.type, entry.status, actor.id, actor.full_name, actor.role, now, ++sequence, entry.note, entry.visibility, entry.data ? JSON.stringify(entry.data) : null])
-            const type = { assignment: NOTIFICATION_TYPES.ASSIGNMENT, claim: NOTIFICATION_TYPES.ASSIGNMENT,
-              resolution: NOTIFICATION_TYPES.RESOLVED, reopened: NOTIFICATION_TYPES.REOPENED }[entry.type]
-            if (notifications && type) await notifications.record(connection, { eventId, type, ticket: mapTicket({ ...ticket, ...changes }), now })
+            if (notifications) for (const type of notificationTypesForHistory(entry)) await notifications.record(connection, { eventId, type, ticket: mapTicket({ ...ticket, ...changes }), now })
           }
           const item = await ticketDetails(connection, { ...ticket, ...changes }, user)
           await connection.commit()

@@ -77,6 +77,12 @@ test('server resolves active recipients for creation, assignment, resolution and
   assert.deepEqual(await recipients(ticket.id, 'new_ticket'), [accounts.engineer.id, accounts.manager.id].sort())
   await workflow.execute(ticket.id, 'assign', { technicianId: accounts.engineer.id, expectedVersion: 0 }, accounts.manager)
   assert.deepEqual(await recipients(ticket.id, 'ticket_assignment'), [accounts.engineer.id])
+  // The employee is told an engineer took the ticket, never that it was assigned to them.
+  assert.deepEqual(await recipients(ticket.id, 'ticket_started'), [accounts.employee.id])
+  await workflow.execute(ticket.id, 'status', { status: 'pending', text: 'Fictional pending reason' }, accounts.engineer)
+  assert.deepEqual(await recipients(ticket.id, 'ticket_pending'), [accounts.employee.id])
+  const [[pending]] = await pool.execute("SELECT message FROM notification_events WHERE ticket_id = ? AND type = 'ticket_pending'", [ticket.id])
+  assert.match(pending.message, /Fictional pending reason/)
   await workflow.execute(ticket.id, 'note', { text: 'PRIVATE INTERNAL', visibility: 'internal' }, accounts.engineer)
   await workflow.execute(ticket.id, 'status', { status: 'resolved', text: 'PRIVATE SOLUTION' }, accounts.engineer)
   assert.deepEqual(await recipients(ticket.id, 'ticket_resolved'), [accounts.employee.id, accounts.manager.id].sort())
@@ -87,6 +93,7 @@ test('server resolves active recipients for creation, assignment, resolution and
   const manual = (await tickets.create(ticketInput({ reporterName: 'Fictional senior manager', categoryId: category.id, title: 'Fictional management ticket', description: 'No real data', requesterType: 'top_management', managementPosition: 'Fictional office', assignedTechnicianId: accounts.engineer.id }, accounts.manager), accounts.manager)).item
   await workflow.execute(manual.id, 'status', { status: 'resolved', text: 'Fictional solution' }, accounts.engineer)
   assert.deepEqual(await recipients(manual.id, 'ticket_resolved'), [accounts.manager.id])
+  assert.deepEqual(await recipients(manual.id, 'ticket_started'), [])
 })
 
 test('retry deduplication and notification failures preserve transactional ticket writes', async () => {

@@ -1,6 +1,28 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 
-export const NOTIFICATION_TYPES = Object.freeze({ NEW_TICKET: 'new_ticket', ASSIGNMENT: 'ticket_assignment', RESOLVED: 'ticket_resolved', REOPENED: 'ticket_reopened' })
+export const NOTIFICATION_TYPES = Object.freeze({ NEW_TICKET: 'new_ticket', ASSIGNMENT: 'ticket_assignment', RESOLVED: 'ticket_resolved', REOPENED: 'ticket_reopened',
+  // Employee-facing progress updates on their own tickets (migration 024).
+  STARTED: 'ticket_started', PENDING: 'ticket_pending' })
+
+// Notifications produced by one ticket-history entry. An assignment/claim tells the engineer
+// it was assigned to them and tells the employee an engineer has taken their ticket.
+export function notificationTypesForHistory(entry) {
+  if (entry.type === 'assignment' || entry.type === 'claim') return [NOTIFICATION_TYPES.ASSIGNMENT, NOTIFICATION_TYPES.STARTED]
+  if (entry.type === 'resolution') return [NOTIFICATION_TYPES.RESOLVED]
+  if (entry.type === 'reopened') return [NOTIFICATION_TYPES.REOPENED]
+  if (entry.type === 'status' && entry.status === 'pending') return [NOTIFICATION_TYPES.PENDING]
+  return []
+}
+
+// The history entry ID is the deduplication key. A second notification type from the same
+// entry gets a deterministic ID derived from it, so retries still cannot duplicate it.
+export function notificationEventId(historyId, type) {
+  if (type !== NOTIFICATION_TYPES.STARTED) return historyId
+  const hash = createHash('sha256').update(`${historyId}:${type}`).digest('hex')
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-5${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`
+}
+
+const shorten = (text, max) => { const value = String(text ?? '').trim(); return value.length > max ? `${value.slice(0, max - 1)}…` : value }
 
 export function notificationCopy(type, ticket) {
   const reference = ticket.reference ?? ticket.id
@@ -9,6 +31,12 @@ export function notificationCopy(type, ticket) {
     ticket_assignment: ['تم إسناد بلاغ إليك', `تم إسناد البلاغ ${reference}: ${ticket.title}`],
     ticket_resolved: ['تم حل البلاغ', `تم تسجيل حل البلاغ ${reference}`],
     ticket_reopened: ['أُعيد فتح البلاغ', `أفاد الموظف بأن مشكلة البلاغ ${reference} ما زالت موجودة`],
+    ticket_started: ['بدأ العمل على بلاغك', ticket.assignedTechnician
+      ? `تم إسناد بلاغك ${reference} إلى المهندس ${shorten(ticket.assignedTechnician, 120)} وجارٍ العمل عليه`
+      : `تم إسناد بلاغك ${reference} إلى مهندس وجارٍ العمل عليه`],
+    ticket_pending: ['تم تعليق بلاغك', ticket.pendingReason
+      ? `تم تعليق البلاغ ${reference} مؤقتًا. السبب: ${shorten(ticket.pendingReason, 300)}`
+      : `تم تعليق البلاغ ${reference} مؤقتًا`],
   }[type]
   if (!copy) throw new Error('Unsupported notification type')
   return copy
@@ -28,7 +56,8 @@ export async function advanceNotificationRevision(connection, accountId) {
 // The immutable activity ID is the event's deduplication key, across retries/processes.
 export function createNotificationService() {
   return {
-    async record(connection, { eventId, type, ticket, now }) {
+    async record(connection, { eventId: historyId, type, ticket, now }) {
+      const eventId = notificationEventId(historyId, type)
       const [title, message] = notificationCopy(type, ticket)
       try {
         await connection.execute('INSERT INTO notification_events (id, ticket_id, type, title, message, created_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -45,6 +74,10 @@ export function createNotificationService() {
       } else if (type === NOTIFICATION_TYPES.RESOLVED) {
         // Both the submitting account and an employee named in an "on behalf" ticket are told.
         predicate = "(role = 'manager' OR id = ? OR (role = 'employee' AND id = ?))"
+        values = [ticket.reporterAccountId, ticket.reporterUserId]
+      } else if (type === NOTIFICATION_TYPES.STARTED || type === NOTIFICATION_TYPES.PENDING) {
+        // Only the employee accounts that own or are named on the ticket; IT-only tickets have none.
+        predicate = "role = 'employee' AND (id = ? OR id = ?)"
         values = [ticket.reporterAccountId, ticket.reporterUserId]
       } else {
         predicate = "(role = 'manager' OR (role = 'technician' AND id = ?))"

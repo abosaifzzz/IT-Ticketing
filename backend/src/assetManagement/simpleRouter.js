@@ -3,6 +3,7 @@ import { reqId, bad } from './validation.js'
 export function createSimpleAssetRouter(repository) {
   const router = Router()
   router.get('/dashboard', async (req,res) => res.json(await repository.simpleDashboard(req.query,req.user)))
+  router.get('/people', async (req,res) => res.json(await repository.simplePeople(req.query,req.user)))
   for (const kind of ['types','assets','groups']) {
     router.get('/'+kind, async (req,res) => res.json(await repository.simpleList(kind,req.query,req.user)))
     router.get('/'+kind+'/:id', async (req,res) => res.json({item:await repository.simpleDetail(kind,reqId(req.params.id),req.user)}))

@@ -3,7 +3,7 @@ import { before, after, test } from 'node:test'
 import { once } from 'node:events'
 import { createApp } from '../src/app.js'
 import { notificationFilters, revision } from '../src/notifications/validation.js'
-import { notificationCopy } from '../src/notifications/service.js'
+import { notificationCopy, notificationEventId, notificationTypesForHistory } from '../src/notifications/service.js'
 import { openStream } from './support/sse.js'
 
 let server, app, url
@@ -36,8 +36,24 @@ test('notification validation accepts exact durable cursors and rejects account 
   for (const query of [{ recipientId: 'other' }, { accountId: 'other' }, { limit: '101' }, { unreadOnly: 'yes' }]) assert.throws(() => notificationFilters(query))
   assert.deepEqual(notificationFilters({}), { before: null, limit: 50, unreadOnly: false })
   const ticket = { id: 'fictional-ticket', title: 'بلاغ خيالي', internalNote: 'PRIVATE' }
-  for (const type of ['new_ticket', 'ticket_assignment', 'ticket_resolved', 'ticket_reopened']) assert.equal(JSON.stringify(notificationCopy(type, ticket)).includes('PRIVATE'), false)
+  for (const type of ['new_ticket', 'ticket_assignment', 'ticket_resolved', 'ticket_reopened', 'ticket_started', 'ticket_pending']) assert.equal(JSON.stringify(notificationCopy(type, ticket)).includes('PRIVATE'), false)
   assert.throws(() => notificationCopy('ticket_feedback', ticket))
+})
+
+test('employees get progress notifications, never an assignment of their own', () => {
+  assert.deepEqual(notificationTypesForHistory({ type: 'assignment', status: 'assigned' }), ['ticket_assignment', 'ticket_started'])
+  assert.deepEqual(notificationTypesForHistory({ type: 'claim', status: 'assigned' }), ['ticket_assignment', 'ticket_started'])
+  assert.deepEqual(notificationTypesForHistory({ type: 'status', status: 'pending' }), ['ticket_pending'])
+  assert.deepEqual(notificationTypesForHistory({ type: 'status', status: 'in_progress' }), [])
+  const id = '0f8fad5b-d9cb-469f-a165-70867728950e'
+  assert.equal(notificationEventId(id, 'ticket_assignment'), id)
+  const derived = notificationEventId(id, 'ticket_started')
+  assert.match(derived, /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/)
+  assert.notEqual(derived, id)
+  assert.equal(notificationEventId(id, 'ticket_started'), derived)
+  const ticket = { reference: 'IT7', title: 'بلاغ خيالي', assignedTechnician: 'مهندس خيالي', pendingReason: 'انتظار قطعة غيار' }
+  assert.match(notificationCopy('ticket_started', ticket)[1], /مهندس خيالي/)
+  assert.match(notificationCopy('ticket_pending', ticket)[1], /انتظار قطعة غيار/)
 })
 
 test('history and polling derive the account from authentication, including managers', async () => {

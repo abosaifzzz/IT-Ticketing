@@ -42,6 +42,30 @@ function selector(kind, query) {
 }
 export function simpleReads(pool) {
   return {
+    // Employees who can hold asset custody: every active employee login account, including accounts that
+    // have never signed in or completed their profile. Departments are informational and may be empty.
+    async simplePeople(query, user) {
+      requireIT(user)
+      if (Object.keys(query).some(key => !['search','page'].includes(key))) bad()
+      const search = query.search ?? ''
+      if (typeof search !== 'string' || search.length > 200) bad()
+      if (query.page !== undefined && (typeof query.page !== 'string' || !/^[1-9]\d{0,4}$/.test(query.page))) bad()
+      const term = search.trim(), page = Number(query.page ?? 1), pageSize = 25
+      const where = "u.role='employee' AND u.is_active=TRUE AND (?='' OR LOCATE(?,u.full_name)>0 OR LOCATE(?,COALESCE(u.username,''))>0)"
+      const c = await pool.getConnection()
+      try {
+        await c.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+        await c.beginTransaction()
+        const [[count]] = await c.execute(`SELECT COUNT(*) n FROM users u WHERE ${where}`, [term, term, term])
+        const [rows] = await c.query(`SELECT u.id, u.full_name, u.username,
+            GROUP_CONCAT(d.name ORDER BY d.name SEPARATOR '، ') AS department_names
+          FROM users u LEFT JOIN user_departments ud ON ud.user_id=u.id LEFT JOIN departments d ON d.id=ud.department_id AND d.is_active=TRUE
+          WHERE ${where} GROUP BY u.id, u.full_name, u.username ORDER BY u.full_name, u.id LIMIT ? OFFSET ?`, [term, term, term, pageSize, (page - 1) * pageSize])
+        await c.commit()
+        return { items: rows.map(row => ({ id: row.id, fullName: row.full_name, username: row.username ?? null, departmentName: row.department_names ?? '' })),
+          total: Number(count.n), page, pageSize }
+      } catch (e) { await c.rollback(); throw e } finally { c.release() }
+    },
     async simpleList(kind, query, user) {
       requireIT(user)
       if (!['assets','types','groups'].includes(kind)) bad('Unknown collection',404)

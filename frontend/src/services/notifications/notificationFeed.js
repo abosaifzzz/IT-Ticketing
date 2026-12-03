@@ -1,5 +1,5 @@
 // One account-bound feed per mounted API layout; no persisted records or account selectors.
-export function createNotificationFeed({api,onChange,onSound=()=>{},onSessionEnded=()=>{},onResume=null,eventSource=(url,options)=>new EventSource(url,options),streamUrl='/api/notifications/stream',schedule=setInterval,cancel=clearInterval,windowTarget=globalThis.window}){
+export function createNotificationFeed({api,role=null,onChange,onSound=()=>{},onSessionEnded=()=>{},onResume=null,eventSource=(url,options)=>new EventSource(url,options),streamUrl='/api/notifications/stream',schedule=setInterval,cancel=clearInterval,windowTarget=globalThis.window}){
  let stopped=false,paused=false,source,timer,controller,pollController,loading=null,again=false,baseline=null
  let snapshot={items:[],revision:null,unreadCount:0,status:'loading',error:null,transport:'connecting'}
  const emit=patch=>{if(!stopped){snapshot={...snapshot,...patch};onChange(snapshot)}}
@@ -17,8 +17,14 @@ export function createNotificationFeed({api,onChange,onSound=()=>{},onSessionEnd
     const maximum=result.items.reduce((max,item)=>BigInt(item.createdRevision)>BigInt(max)?item.createdRevision:max,baseline??'0')
     baseline=maximum
     emit({items:result.items,revision:result.revision,unreadCount:Number(result.unreadCount),status:'ready',error:null})
-    const audible=fresh.find(item=>item.type==='ticket_assignment')??fresh.find(item=>item.type==='new_ticket')
-    if(audible)onSound(audible.type==='ticket_assignment'?'assignment':'new_ticket',audible.id)
+    if(role==='employee'){
+     // Employees only hear progress on their own tickets; they are never assigned tickets.
+     const update=fresh.find(item=>['ticket_started','ticket_pending','ticket_resolved'].includes(item.type))
+     if(update)onSound('ticket_update',update.id)
+    }else{
+     const audible=fresh.find(item=>item.type==='ticket_assignment')??fresh.find(item=>item.type==='new_ticket')
+     if(audible)onSound(audible.type==='ticket_assignment'?'assignment':'new_ticket',audible.id)
+    }
    }catch(error){if(!stopped&&!controller.signal.aborted)emit({status:snapshot.revision===null?'error':'ready',error})}
    finally{loading=null;if(again&&!stopped){again=false;refresh()}}
   })()
