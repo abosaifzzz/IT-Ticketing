@@ -216,3 +216,7 @@ The imported roster retired the old employee directory, so it can no longer supp
 
 Apply migration 025 with an administrator MySQL account (it alters `employee_directory`, `am_assets` and `am_custody`). The runtime account needs `INSERT, UPDATE` on `employee_directory` and `SELECT` on `users`, `user_departments` and `departments`, which the local migration workflow already grants.
 
+
+## Main warehouse and error messages (2026-12-03)
+
+The simple workflow places new and returned assets in the main warehouse when no location is sent. If the database has no active warehouse (a fresh server), the first asset write creates «المخزن الرئيسي» automatically. Earlier, every create failed with 409 until a warehouse was added by hand. With several active warehouses, «المخزن الرئيسي» is preferred, then the first by name. Simple-asset rule failures and duplicate serial numbers now return Arabic messages (`arabicAssetMessages` in `src/assetManagement/validation.js`). For 400/409 responses, the frontend HTTP client shows the server's reason when it is Arabic, and keeps the generic message otherwise.

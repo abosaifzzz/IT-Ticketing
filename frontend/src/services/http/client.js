@@ -32,8 +32,13 @@ export function createHttpClient({ baseUrl = '/api', fetchImpl = (...args) => fe
         if (!response.ok) {
           if (response.status === 401 && !anonymous && !preserveSessionOnUnauthorized) onUnauthorized()
           let serverCode = ''
+          let serverMessage = ''
           if (response.headers.get('Content-Type')?.includes('application/json')) {
-            try { serverCode = (await response.json())?.code ?? '' } catch { /* A malformed error is handled by the status fallback. */ }
+            try {
+              const payload = await response.json()
+              serverCode = payload?.code ?? ''
+              serverMessage = typeof payload?.error === 'string' ? payload.error : ''
+            } catch { /* A malformed error is handled by the status fallback. */ }
           }
           // A gateway error, or a 5xx that is not the API's own JSON, means the server itself is unreachable.
           const unreachable = [502, 503, 504].includes(response.status) || (response.status >= 500 && !response.headers.get('Content-Type')?.includes('application/json'))
@@ -42,7 +47,9 @@ export function createHttpClient({ baseUrl = '/api', fetchImpl = (...args) => fe
           const setupMessages = { PASSWORD_CHANGE_REQUIRED: 'يجب إكمال تغيير كلمة المرور قبل استخدام النظام.', PROFILE_SETUP_REQUIRED: 'يجب إكمال بيانات الملف الشخصي قبل استخدام النظام.' }
           // Keep error copy consistent; never display arbitrary HTML/driver messages.
           const messages = { 400: 'البيانات المدخلة غير صالحة.', 401: preserveSessionOnUnauthorized ? 'كلمة المرور الحالية غير صحيحة أو انتهت الجلسة.' : anonymous ? 'اسم المستخدم أو كلمة المرور غير صحيحة.' : 'انتهت الجلسة. يرجى تسجيل الدخول.', 403: 'ليس لديك صلاحية لهذا الطلب.', 404: 'السجل غير موجود.', 409: 'تغيرت البيانات. حدّث الصفحة وحاول مجددًا.', 429: 'محاولات كثيرة. حاول مرة أخرى لاحقًا.' }
-          throw new HttpError(setupMessages[serverCode] ?? messages[response.status] ?? 'تعذر إتمام الطلب. حاول مرة أخرى.', { status: response.status, code: serverCode || 'http', retryAfter: response.headers.get('Retry-After') })
+          // A business-rule conflict carries the server's own Arabic reason; English or technical text is never shown.
+          const serverReason = [400, 409].includes(response.status) && /[\u0600-\u06FF]/.test(serverMessage) && serverMessage.length <= 300 ? serverMessage : null
+          throw new HttpError(setupMessages[serverCode] ?? serverReason ?? messages[response.status] ?? 'تعذر إتمام الطلب. حاول مرة أخرى.', { status: response.status, code: serverCode || 'http', retryAfter: response.headers.get('Retry-After') })
         }
         if (['csv','xlsx','pdf','blob'].includes(responseType)) {
           const expectedType = responseType === 'csv' ? 'text/csv' : responseType === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : responseType === 'pdf' ? 'application/pdf' : null

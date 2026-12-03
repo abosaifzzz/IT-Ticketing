@@ -1,7 +1,63 @@
 import {ApiError, fields, text, uuid} from '../management/validation.js'
 export const conditions=['GOOD','FAULTY','UNDER_INSPECTION','UNREPAIRABLE']
 export const statuses=['IN_USE','AVAILABLE','RESERVED','IN_MAINTENANCE','RETIRED']
-export const bad=(message='Invalid asset-management input',status=400)=>{throw new ApiError(status,message)}
+// Arabic text for the rule failures users meet in the simple asset workflow; the frontend shows Arabic reasons
+// instead of the generic "data changed" message. Untranslated rules keep their English text, which the UI hides.
+export const arabicAssetMessages=Object.freeze({
+ 'Invalid asset-management input':'بيانات الأصل غير صالحة.',
+ 'Record not found':'السجل غير موجود أو تم حذفه.',
+ 'Asset not found':'الأصل غير موجود.',
+ 'Asset is deleted':'تم حذف هذا الأصل.',
+ 'Record has been deleted':'تم حذف هذا السجل.',
+ 'Record changed; refresh and try again':'تم تعديل السجل من مستخدم آخر. حدّث الصفحة وحاول مجددًا.',
+ 'Asset type is inactive':'نوع الأصل غير نشط.',
+ 'Choose an active reference':'العنصر المختار غير نشط أو غير موجود. اختر من القائمة مرة أخرى.',
+ 'Choose a custodian':'اختر الموظف أو القسم المستلم.',
+ 'Unassigned custody cannot include a custodian':'لا يمكن تحديد مستلم لأصل في المخزن.',
+ 'Employee and department do not match':'القسم المختار لا يخص هذا الموظف.',
+ 'This asset type requires a serial number':'هذا النوع يتطلب رقمًا تسلسليًا.',
+ 'Serial numbers are disabled for this asset type':'هذا النوع لا يستخدم أرقامًا تسلسلية.',
+ 'Multiple units cannot share one serial number; create a separate record for each device':'لا يمكن أن تشترك عدة وحدات في رقم تسلسلي واحد. أضف كل جهاز في سجل مستقل.',
+ 'Normalized serial is too long':'الرقم التسلسلي طويل جدًا.',
+ 'Stock records cannot have a device serial':'سجلات المخزون بالكمية لا تحمل رقمًا تسلسليًا.',
+ 'Category sequence is missing':'تسلسل أرقام هذا النوع غير مهيأ. احفظ إعدادات النوع مرة أخرى.',
+ 'Category number range exhausted':'نفدت أرقام الأصول لهذا النوع.',
+ 'Invalid prefix':'بادئة الرقم غير صالحة.',
+ 'Prefix must contain 1-12 uppercase letters/digits':'البادئة من 1 إلى 12 حرفًا إنجليزيًا كبيرًا أو رقمًا، وتبدأ بحرف.',
+ 'Prefix cannot change after IDs have been generated':'لا يمكن تغيير البادئة بعد إنشاء أرقام أصول بها.',
+ 'Use transfer for an assigned asset':'الأصل في عهدة بالفعل. استخدم النقل.',
+ 'Use transfer for an assigned group':'المجموعة في عهدة بالفعل. استخدم النقل.',
+ 'Change custody through the entire group or remove this member first':'هذا الأصل ضمن مجموعة. غيّر عهدة المجموعة كاملة أو أخرجه منها أولًا.',
+ 'Warehouse stock is unassigned; assign units from it instead':'هذا مخزون غير مسلَّم. سلّم عددًا من وحداته بدلًا من ذلك.',
+ 'Only working warehouse stock can be issued':'يمكن صرف المخزون السليم فقط.',
+ 'Add stock only to warehouse records':'تضاف الكميات إلى سجلات المخزن فقط.',
+ 'Add stock to the original warehouse record':'أضف الكمية إلى سجل المخزن الأصلي.',
+ 'Warehouse quantity limit reached':'تم بلوغ الحد الأقصى للكمية.',
+ 'Return custody and remove group membership before changing quantity':'أرجع العهدة وأخرج الأصل من المجموعة قبل تغيير الكمية.',
+ 'Finish maintenance before changing quantity':'أنهِ الصيانة قبل تغيير الكمية.',
+ 'Finish maintenance before choosing a return condition':'أنهِ الصيانة قبل اختيار حالة الإرجاع.',
+ 'Finish the existing maintenance job before leaving maintenance':'أنهِ أمر الصيانة الحالي أولًا.',
+ 'Confirm repair/inspection and include a note before returning to service':'أكّد الإصلاح أو الفحص واكتب ملاحظة قبل إعادة الأصل للخدمة.',
+ 'Return custody, remove group membership and finish maintenance before deleting':'أرجع العهدة وأخرج الأصل من المجموعة وأنهِ الصيانة قبل الحذف.',
+ 'Return group custody and remove its members before deleting':'أرجع عهدة المجموعة وأخرج مكوناتها قبل الحذف.',
+ 'Group is inactive':'المجموعة غير نشطة.',
+ 'Group membership changed; retry':'تغيّرت عضوية المجموعة. حدّث الصفحة وحاول مجددًا.',
+ 'Group allocation changed; refresh and retry':'تغيّرت مكونات المجموعة. حدّث الصفحة وحاول مجددًا.',
+ 'Group members must be ungrouped individual units':'أعضاء المجموعة يجب أن يكونوا وحدات فردية غير مضافة لمجموعة أخرى.',
+ 'Member custody conflicts with this group; return or transfer it first':'عهدة هذا الأصل تختلف عن عهدة المجموعة. أرجعه أو انقله أولًا.',
+ 'Asset is not a current member':'الأصل ليس ضمن هذه المجموعة.',
+ 'Old asset is not a current member':'الأصل القديم ليس ضمن هذه المجموعة.',
+ 'Replacement must be ungrouped and unassigned':'البديل يجب أن يكون في المخزن وخارج أي مجموعة.',
+ 'Group replacement requires individually tracked units':'الاستبدال داخل المجموعة يتطلب وحدات فردية.',
+ 'A group supports at most 200 components':'المجموعة تقبل 200 مكوّن كحد أقصى.',
+ 'A group component has insufficient working warehouse stock':'لا توجد كمية سليمة كافية في المخزن لأحد المكونات.',
+ 'Serialized stock cannot be split':'لا يمكن تقسيم وحدة تحمل رقمًا تسلسليًا.',
+ 'Choose unassigned warehouse stock':'اختر مخزونًا غير مسلَّم.',
+ 'Resolve this legacy retired/reserved state through its existing endpoint first':'هذا الأصل في حالة قديمة (مستبعد أو محجوز). عالجها من شاشة الأصل أولًا.',
+ 'Idempotency key already used for another request':'تم إرسال هذا الطلب من قبل ببيانات مختلفة. حدّث الصفحة وحاول مجددًا.',
+ 'Ticket not found':'البلاغ غير موجود.',
+})
+export const bad=(message='Invalid asset-management input',status=400)=>{throw new ApiError(status,arabicAssetMessages[message]??message)}
 export const str=(max=160,required=false)=>(value)=>!required&&(value===undefined||value==='')?'':max>160?longText(value,max):text(value,max)
 export const id=(value)=>value===undefined||value===null?null:uuid(value)
 function longText(value,max){if(typeof value!=='string')bad();const result=value.trim().normalize('NFC');if(!result||result.length>max||[...result].some(c=>(c.charCodeAt(0)<32&&!['\n','\r','\t'].includes(c))||c.charCodeAt(0)===127))bad();return result}

@@ -13,6 +13,7 @@ import {createMySqlReferenceRepository} from '../../src/repositories/mysqlRefere
 import {createMySqlEmployeeDirectoryRepository} from '../../src/repositories/mysqlEmployeeDirectoryRepository.js'
 import {createAssetManagementRepository} from '../../src/assetManagement/repository.js'
 import {createApp} from '../../src/app.js'
+import {defaultWarehouse,MAIN_WAREHOUSE} from '../../src/assetManagement/database.js'
 
 const suffix=randomUUID(),password=randomBytes(20).toString('hex'),origin='http://localhost:5173'
 const accounts={},cookies={}
@@ -495,4 +496,17 @@ test('custody picks any active employee login account, including one without a d
  const [[mirror]]=await pool.execute('SELECT user_id FROM employee_directory WHERE id=?',[accounts.employee.id])
  assert.equal(mirror.user_id,accounts.employee.id)
  await run('simpleAssetCustody',{id:asset.id,action:'RETURN',locationId:location.id,custodianType:'none'})
+})
+
+test('a database without an active warehouse gets the main warehouse on first use',async()=>{
+ const c=await pool.getConnection()
+ try{
+  await c.beginTransaction()
+  await c.query("UPDATE am_locations SET is_active=FALSE WHERE kind='WAREHOUSE'")
+  const created=await defaultWarehouse(c)
+  assert.equal(created.name,MAIN_WAREHOUSE)
+  assert.equal(created.kind,'WAREHOUSE')
+  assert.equal(Boolean(created.is_active),true)
+  assert.equal((await defaultWarehouse(c)).id,created.id)
+ }finally{await c.rollback();c.release()}
 })

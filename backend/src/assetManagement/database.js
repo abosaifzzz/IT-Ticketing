@@ -14,10 +14,18 @@ export async function active(c,table,id){const [[r]]=await c.execute(`SELECT * F
 export async function destination(c,locationId){return active(c,'am_locations',locationId)}
 export async function defaultWarehouse(c, locationId) {
   if (locationId) return destination(c, locationId)
-  const [rows] = await c.query("SELECT * FROM am_locations WHERE is_active=TRUE AND kind='WAREHOUSE' ORDER BY id FOR SHARE")
-  if (rows.length !== 1) bad('Configure one active main warehouse or supply an explicit location', 409)
-  return rows[0]
+  // A fresh database has no warehouse until someone creates one, so the simple workflow creates the main
+  // warehouse on first use. With several active warehouses the main one is preferred, then the first by name.
+  const pick = async () => {
+    const [rows] = await c.query("SELECT * FROM am_locations WHERE is_active=TRUE AND kind='WAREHOUSE' ORDER BY name=? DESC,name,id LIMIT 1 FOR SHARE", [MAIN_WAREHOUSE])
+    return rows[0]
+  }
+  const found = await pick()
+  if (found) return found
+  await c.execute("INSERT INTO am_locations (id,name,kind,parent_id,department_id,is_active) VALUES (?,?,'WAREHOUSE',NULL,NULL,TRUE) ON DUPLICATE KEY UPDATE is_active=TRUE", [randomUUID(), MAIN_WAREHOUSE])
+  return pick()
 }
+export const MAIN_WAREHOUSE = 'المخزن الرئيسي'
 // Employee custody names an employee login account (migration 025), including accounts that never signed in.
 // The account gets a linked employee_directory record with the same ID, so asset, custody and group references
 // and their history keep one reference table. Older IDs that are not accounts still resolve to legacy directory records.
@@ -65,4 +73,4 @@ export async function historyLink(c,actor,workstationId,assetId,action,options={
  }
 }
 
-export function transaction(pool){return async(user,operation,body,run)=>{requireIT(user);for(let attempt=0;attempt<3;attempt++){const c=await pool.getConnection();try{await c.beginTransaction();const actor=await active(c,'users',user.id);if(actor.role!==user.role)bad('Role changed',403);const fingerprint=digest([operation,body]);await c.execute('INSERT INTO am_operations(id,actor_id,request_key,fingerprint,created_at) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE actor_id=actor_id',[randomUUID(),actor.id,body.clientRequestId,fingerprint,new Date()]);const [[op]]=await c.execute('SELECT * FROM am_operations WHERE actor_id=? AND request_key=? FOR UPDATE',[actor.id,body.clientRequestId]);if(op.fingerprint!==fingerprint)bad('Idempotency key already used for another request',409);if(op.response){await c.commit();return json(op.response)}const result=await run(c,actor);await update(c,'am_operations',op.id,{response:JSON.stringify(result)});await c.commit();return result}catch(error){await c.rollback();if(error.code==='ER_LOCK_DEADLOCK'&&attempt<2)continue;if(['ER_DUP_ENTRY','ER_LOCK_DEADLOCK','ER_LOCK_WAIT_TIMEOUT'].includes(error.code))throw new ApiError(409,'Conflicting asset operation');throw error}finally{c.release()}}}}
+export function transaction(pool){return async(user,operation,body,run)=>{requireIT(user);for(let attempt=0;attempt<3;attempt++){const c=await pool.getConnection();try{await c.beginTransaction();const actor=await active(c,'users',user.id);if(actor.role!==user.role)bad('Role changed',403);const fingerprint=digest([operation,body]);await c.execute('INSERT INTO am_operations(id,actor_id,request_key,fingerprint,created_at) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE actor_id=actor_id',[randomUUID(),actor.id,body.clientRequestId,fingerprint,new Date()]);const [[op]]=await c.execute('SELECT * FROM am_operations WHERE actor_id=? AND request_key=? FOR UPDATE',[actor.id,body.clientRequestId]);if(op.fingerprint!==fingerprint)bad('Idempotency key already used for another request',409);if(op.response){await c.commit();return json(op.response)}const result=await run(c,actor);await update(c,'am_operations',op.id,{response:JSON.stringify(result)});await c.commit();return result}catch(error){await c.rollback();if(error.code==='ER_LOCK_DEADLOCK'&&attempt<2)continue;if(error.code==='ER_DUP_ENTRY'&&/serial_key/.test(error.message))throw new ApiError(409,'الرقم التسلسلي مسجل بالفعل لأصل آخر.');if(error.code==='ER_DUP_ENTRY'&&/am_workstations/.test(error.message))throw new ApiError(409,'يوجد مجموعة أخرى بنفس الاسم.');if(['ER_DUP_ENTRY','ER_LOCK_DEADLOCK','ER_LOCK_WAIT_TIMEOUT'].includes(error.code))throw new ApiError(409,'تعارض مع عملية أخرى على الأصول. حدّث الصفحة وحاول مجددًا.');throw error}finally{c.release()}}}}
