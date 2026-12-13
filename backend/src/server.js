@@ -22,8 +22,23 @@ import { createMySqlEmployeeDirectoryRepository } from './repositories/mysqlEmpl
 const config = loadConfig()
 const pool = createPool(config.database)
 
+// MySQL may still be starting (boot, or an automatic update restarting it alongside PM2).
+// Wait for it instead of failing on the first refused connection.
+async function waitForDatabase(attempts = 20, delayMs = 3000) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await pool.query('SELECT 1')
+      return
+    } catch (error) {
+      if (attempt >= attempts) throw error
+      console.error(`Database not ready (${error.code ?? error.message}), retry ${attempt}/${attempts - 1} in ${delayMs / 1000}s`)
+      await new Promise((resolve) => setTimeout(resolve, delayMs))
+    }
+  }
+}
+
 try {
-  await pool.query('SELECT 1')
+  await waitForDatabase()
   const users = createMySqlUserRepository(pool)
   const sessions = createMySqlSessionRepository(pool)
   const provider = await createLocalPasswordProvider(users)
@@ -52,6 +67,8 @@ try {
   process.on('SIGTERM', shutdown)
 } catch (error) {
   console.error('Backend failed to start:', error.message)
-  await pool.end()
-  process.exitCode = 1
+  await pool.end().catch(() => {})
+  // Exit explicitly: under PM2 the IPC channel keeps Node alive, so setting
+  // process.exitCode alone would leave a process that looks online but never listens.
+  process.exit(1)
 }
