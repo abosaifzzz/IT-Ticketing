@@ -10,6 +10,8 @@
   --color-primary-600: #5e4994; --color-primary-700: #4f3c7e; --color-primary-800: #423367; --color-primary-900: #382c55;
   --color-accent-500: #13a8d4; --color-surface: #ffffff; --color-canvas: #f6f7fb;
   --color-border: #e5e7eb; --color-ink: #18212f; --color-muted: #697386;
+  /* Form fields get a stronger border than cards so inputs stay clearly visible. */
+  --color-field-border: #a9b0bd;
   --shadow-panel: 0 8px 30px rgba(50, 43, 70, 0.06);
 }
 :root {
@@ -20,7 +22,7 @@
   --state-info: #167ba3; --state-info-soft: #eaf8fc;
 }
 .dark {
-  --color-surface: #211d2a; --color-canvas: #17141e; --color-border: #423a50;
+  --color-surface: #211d2a; --color-canvas: #17141e; --color-border: #423a50; --color-field-border: #74678a;
   --color-ink: #f7f3fc; --color-muted: #c6bdd2;
   --shadow-panel: 0 8px 30px rgba(8, 6, 15, 0.22);
   color-scheme: dark;
@@ -46,10 +48,10 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--color-primary-2
   .metric-card span { @apply mt-2 block text-sm font-bold text-muted; }
   .form-grid { @apply grid gap-5 md:grid-cols-2; }
   .field-label { @apply mb-2 block text-sm font-bold text-ink; }
-  .field-input { @apply h-12 w-full rounded-xl border border-border bg-canvas px-4 text-sm text-ink outline-none transition placeholder:text-muted focus:border-primary-500 focus:ring-4 focus:ring-primary-100 dark:focus:ring-primary-900/30; }
+  .field-input { @apply h-12 w-full rounded-xl border border-field-border hover:border-primary-400 bg-canvas px-4 text-sm text-ink outline-none transition placeholder:text-muted focus:border-primary-500 focus:ring-4 focus:ring-primary-100 dark:focus:ring-primary-900/30; }
   .dependent-field-disabled { opacity: .55; filter: blur(.8px); cursor: not-allowed; }
   .dependent-field-disabled .field-input { cursor: not-allowed; }
-  .field-textarea { @apply min-h-32 w-full resize-y rounded-xl border border-border bg-canvas p-4 text-sm text-ink outline-none transition placeholder:text-muted focus:border-primary-500 focus:ring-4 focus:ring-primary-100 dark:focus:ring-primary-900/30; }
+  .field-textarea { @apply min-h-32 w-full resize-y rounded-xl border border-field-border hover:border-primary-400 bg-canvas p-4 text-sm text-ink outline-none transition placeholder:text-muted focus:border-primary-500 focus:ring-4 focus:ring-primary-100 dark:focus:ring-primary-900/30; }
   .table-wrap { @apply overflow-x-auto rounded-2xl border border-border bg-surface; }
   .data-table { @apply w-full min-w-[720px] text-right text-sm; }
   .data-table thead { @apply bg-primary-50/70 text-xs text-muted dark:bg-primary-900/20; }

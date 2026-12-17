@@ -15,6 +15,7 @@ export function mapTicket(row) {
     pendingReason: row.pending_reason, pendingAt: row.pending_at, solutionDescription: row.solution_description,
     resolvedAt: row.resolved_at, resolutionConfirmedAt: row.resolution_confirmed_at,
     reopeningReason: row.reopening_reason, reopenedAt: row.reopened_at, version: row.version,
+    cancelledAt: row.cancelled_at ?? null, cancellationReason: row.cancellation_reason ?? null, cancelledByName: row.cancelled_by_name ?? null, cancelledByRole: row.cancelled_by_role ?? null,
     relatedAssetId: row.related_asset_id ?? null, createdAt: row.created_at, updatedAt: row.updated_at,
   }
 }

@@ -1,12 +1,15 @@
 ﻿import { reqId, filters, bad } from './validation.js'
 import { requireIT } from './database.js'
 import { simpleAsset, simpleGroup, simpleType, simpleConditions } from './simple.js'
+import { templateRows, availableByType, templateItem } from './groupTemplates.js'
 
 const conditionSql = "CASE WHEN a.operational_status='IN_MAINTENANCE' THEN 'IN_MAINTENANCE' WHEN a.technical_condition='UNREPAIRABLE' THEN 'OUT_OF_SERVICE' WHEN a.technical_condition<>'GOOD' THEN 'FAULTY' ELSE a.usage_condition END"
 const projection = 'a.*, t.name AS type_name, e.full_name AS employee_name, d.name AS department_name, l.name AS location_name'
+const groupProjection = 'w.*, e.full_name AS employee_name, d.name AS department_name'
+const groupJoined = 'FROM am_workstations w LEFT JOIN employee_directory e ON e.id=w.employee_id LEFT JOIN departments d ON d.id=w.department_id'
 const joined = 'FROM am_assets a JOIN am_categories t ON t.id=a.category_id LEFT JOIN employee_directory e ON e.id=a.employee_id LEFT JOIN departments d ON d.id=a.department_id LEFT JOIN am_locations l ON l.id=a.location_id'
 function selector(kind, query) {
-  const extras = kind === 'assets' ? ['assetTypeId','condition','locationId','custodianType','custodianId','groupId','assigned','employeeId','departmentId','custodianSearch'] : kind === 'types' ? ['activeOnly'] : ['locationId','custodianType','custodianId']
+  const extras = kind === 'assets' ? ['assetTypeId','condition','locationId','custodianType','custodianId','groupId','assigned','employeeId','departmentId','custodianSearch'] : kind === 'types' ? ['activeOnly'] : ['locationId','custodianType','custodianId','kind','templateId']
   const f = filters(query, extras), where = [], values = []
   if (f.search.length > 200) bad()
   if (kind === 'assets') {
@@ -23,14 +26,18 @@ function selector(kind, query) {
     if (f.activeOnly === 'true') where.push('is_active=TRUE')
     if (f.search) { where.push('(LOCATE(?,name)>0 OR LOCATE(?,prefix)>0)'); values.push(f.search,f.search) }
   } else {
-    where.push('archived_at IS NULL')
-    if (f.locationId) { where.push('location_id=?'); values.push(reqId(f.locationId)) }
+    where.push('w.archived_at IS NULL')
+    // Lists show templates and older bundles by default. kind=SETUP lists issued copies (optionally of one template).
+    if (f.kind !== undefined && !['TEMPLATE','SETUP','BUNDLE'].includes(f.kind)) bad()
+    if (f.kind) { where.push('w.group_kind=?'); values.push(f.kind) } else where.push("w.group_kind<>'SETUP'")
+    if (f.templateId) { where.push('w.template_id=?'); values.push(reqId(f.templateId)) }
+    if (f.locationId) { where.push('w.location_id=?'); values.push(reqId(f.locationId)) }
     if (f.custodianType) {
       if (!['employee','department','none'].includes(f.custodianType)) bad()
-      where.push(f.custodianType === 'employee' ? 'employee_id IS NOT NULL' : f.custodianType === 'department' ? 'employee_id IS NULL AND department_id IS NOT NULL' : 'employee_id IS NULL AND department_id IS NULL')
+      where.push(f.custodianType === 'employee' ? 'w.employee_id IS NOT NULL' : f.custodianType === 'department' ? 'w.employee_id IS NULL AND w.department_id IS NOT NULL' : 'w.employee_id IS NULL AND w.department_id IS NULL')
     }
-    if (f.custodianId) { where.push('COALESCE(employee_id,department_id)=?'); values.push(reqId(f.custodianId)) }
-    if (f.search) { where.push("(LOCATE(?,name)>0 OR LOCATE(?,COALESCE(description,''))>0)"); values.push(f.search,f.search) }
+    if (f.custodianId) { where.push('COALESCE(w.employee_id,w.department_id)=?'); values.push(reqId(f.custodianId)) }
+    if (f.search) { where.push("(LOCATE(?,w.name)>0 OR LOCATE(?,COALESCE(w.description,''))>0 OR LOCATE(?,COALESCE(e.full_name,''))>0)"); values.push(f.search,f.search,f.search) }
   }
   if (f.from || f.to) {
     if (kind === 'groups') bad('Groups have no creation-date filter')
@@ -70,14 +77,14 @@ export function simpleReads(pool) {
       requireIT(user)
       if (!['assets','types','groups'].includes(kind)) bad('Unknown collection',404)
       const { f, where, values } = selector(kind,query)
-      const from = kind === 'assets' ? joined : 'FROM '+(kind === 'types' ? 'am_categories' : 'am_workstations')
+      const from = kind === 'assets' ? joined : kind === 'types' ? 'FROM am_categories' : groupJoined
       const mapper = kind === 'assets' ? simpleAsset : kind === 'types' ? simpleType : simpleGroup
       const c = await pool.getConnection()
       try {
         await c.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
         await c.beginTransaction()
         const [[count]] = await c.execute('SELECT COUNT(*) n '+from+where,values)
-        const [rows] = await c.query('SELECT '+(kind==='assets'?projection:'*')+' '+from+where+' ORDER BY '+(kind==='assets'?'a.asset_tag,a.id':'name,id')+' LIMIT ? OFFSET ?', [...values,f.pageSize,(f.page-1)*f.pageSize])
+        const [rows] = await c.query('SELECT '+(kind==='assets'?projection:kind==='types'?'*':groupProjection)+' '+from+where+' ORDER BY '+(kind==='assets'?'a.asset_tag,a.id':kind==='types'?'name,id':'w.name,w.id')+' LIMIT ? OFFSET ?', [...values,f.pageSize,(f.page-1)*f.pageSize])
         await c.commit()
         return { items:rows.map(mapper),total:Number(count.n),page:f.page,pageSize:f.pageSize }
       } catch(e) { await c.rollback(); throw e } finally { c.release() }
@@ -88,7 +95,7 @@ export function simpleReads(pool) {
       const c = await pool.getConnection()
       try {
         await c.beginTransaction()
-        const [[row]] = await c.execute(kind==='assets'?'SELECT '+projection+' '+joined+' WHERE a.id=? AND a.archived_at IS NULL':'SELECT * FROM '+(kind==='types'?'am_categories':'am_workstations')+' WHERE id=?'+(kind==='groups'?' AND archived_at IS NULL':''),[id])
+        const [[row]] = await c.execute(kind==='assets'?'SELECT '+projection+' '+joined+' WHERE a.id=? AND a.archived_at IS NULL':kind==='types'?'SELECT * FROM am_categories WHERE id=?':'SELECT '+groupProjection+' '+groupJoined+' WHERE w.id=? AND w.archived_at IS NULL',[id])
         if (!row) bad('Record not found',404)
         const result = kind==='assets'?simpleAsset(row):kind==='types'?simpleType(row):simpleGroup(row)
         if (kind==='assets') {
@@ -109,6 +116,15 @@ export function simpleReads(pool) {
             if(source)pending.push({...simpleAsset(source),quantity:1,componentId:definition.id,stockAssetId:source.id,availableQuantity:source.custodian_type==='none'&&!source.workstation_id?source.quantity:0,pending:true,groupId:id})
           }
           Object.assign(result,{members:[...members.map(simpleAsset),...pending],components:definitions,membershipHistory:history,replacementHistory:replacements,history:changes})
+          if (row.group_kind==='TEMPLATE') {
+            // Components with what the shared inventory can supply right now, and the copies currently issued.
+            const items=await templateRows(c,id),available=await availableByType(c,items.map(item=>item.category_id))
+            const [issued]=await c.execute('SELECT '+groupProjection+' '+groupJoined+' WHERE w.template_id=? AND w.archived_at IS NULL ORDER BY w.created_at DESC,w.id',[id])
+            Object.assign(result,{items:items.map(item=>({...templateItem(item),available:available[item.category_id]??0})),issued:issued.map(simpleGroup)})
+          } else if (row.template_id) {
+            const [[template]]=await c.execute('SELECT name FROM am_workstations WHERE id=?',[row.template_id])
+            result.templateName=template?.name??null
+          }
         }
         await c.commit(); return result
       } catch(e) { await c.rollback(); throw e } finally { c.release() }

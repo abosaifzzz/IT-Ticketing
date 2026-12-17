@@ -56,6 +56,13 @@ export const arabicAssetMessages=Object.freeze({
  'Resolve this legacy retired/reserved state through its existing endpoint first':'هذا الأصل في حالة قديمة (مستبعد أو محجوز). عالجها من شاشة الأصل أولًا.',
  'Idempotency key already used for another request':'تم إرسال هذا الطلب من قبل ببيانات مختلفة. حدّث الصفحة وحاول مجددًا.',
  'Ticket not found':'البلاغ غير موجود.',
+ 'A group template has no custody; assign it to create an issued copy':'قالب المجموعة لا يُسند مباشرة. أنشئه ثم استخدم «إسناد المجموعة».',
+ 'This is a group template; edit its components or assign it':'هذه مجموعة قالب: عدّل مكوناتها أو أسندها لموظف أو قسم.',
+ 'Return every issued copy of this group before deleting it':'أرجع كل النسخ المسندة من هذه المجموعة قبل حذفها.',
+ 'Return condition does not belong to this group':'حالة الإرجاع تخص أصلًا ليس ضمن هذه المجموعة.',
+ 'Finish component maintenance before returning it':'أنهِ صيانة المكونات قبل إرجاع المجموعة.',
+ 'Confirm repair/inspection before returning a faulty unit as working':'أكّد الإصلاح أو الفحص واكتب ملاحظة قبل إرجاع وحدة معطلة كسليمة.',
+ 'Return must remove custody':'الإرجاع يلغي العهدة فقط.',
 })
 export const bad=(message='Invalid asset-management input',status=400)=>{throw new ApiError(status,arabicAssetMessages[message]??message)}
 export const str=(max=160,required=false)=>(value)=>!required&&(value===undefined||value==='')?'':max>160?longText(value,max):text(value,max)

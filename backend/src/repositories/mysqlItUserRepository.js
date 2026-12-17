@@ -18,7 +18,7 @@ export function createMySqlItUserRepository(pool) {
       if (role) { where.push('role = ?'); values.push(role) }
       if (search) { where.push('(LOCATE(?, full_name) > 0 OR LOCATE(?, COALESCE(username,email)) > 0 OR LOCATE(?, email)>0 OR LOCATE(?, role) > 0)'); values.push(search, search, search,search) }
       const counts = optionsOnly ? '' : `, (SELECT COUNT(*) FROM tickets t WHERE t.assigned_technician_id = users.id) assigned_count,
-        (SELECT COUNT(*) FROM tickets t WHERE t.assigned_technician_id = users.id AND t.status NOT IN ('resolved', 'closed')) active_count`
+        (SELECT COUNT(*) FROM tickets t WHERE t.assigned_technician_id = users.id AND t.status NOT IN ('resolved', 'closed', 'cancelled')) active_count`
       const [rows] = await pool.execute(`SELECT ${columns}${counts} FROM users WHERE ${where.join(' AND ')} ORDER BY full_name, id`, values)
       return rows.map((row) => optionsOnly ? { id: row.id, fullName: row.full_name, isAvailable: Boolean(row.is_available) } : map(row))
     },

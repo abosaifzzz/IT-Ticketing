@@ -16,6 +16,8 @@ export function createSimpleAssetRouter(repository) {
     ['post','/groups','simpleGroupCreate'], ['patch','/groups/:id','simpleGroupUpdate'], ['delete','/groups/:id','simpleGroupDelete'],
     ['post','/groups/:id/members','simpleGroupAdd'], ['post','/groups/:id/remove-member','simpleGroupRemove'],
     ['post','/groups/:id/replace-member','simpleGroupReplace'], ['post','/groups/:id/custody','simpleGroupCustody'],
+    // Group templates (migration 026): set the component list, and assign one copy to a custodian.
+    ['post','/groups/:id/items','simpleGroupItems'], ['post','/groups/:id/issue','simpleGroupIssue'],
   ]
   for (const [method,path,operation] of operations) router[method](path,async(req,res)=>{
     if (req.body?.id !== undefined && req.params.id && req.body.id !== req.params.id) bad('Path/body ID mismatch')

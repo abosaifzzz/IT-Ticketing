@@ -102,7 +102,7 @@ export function createMySqlTicketRepository(pool, { notifications } = {}) {
         let engineer = null
         if (input.assignedTechnicianId) {
           if (actor.role !== 'manager' || input.source !== 'manual') throw new ApiError(403, 'الطلب غير مسموح.')
-          const [[row]] = await connection.execute("SELECT id, full_name FROM users WHERE id = ? AND role = 'technician' AND is_active = TRUE FOR SHARE", [input.assignedTechnicianId])
+          const [[row]] = await connection.execute("SELECT id, full_name FROM users WHERE id = ? AND role IN ('technician', 'manager') AND is_active = TRUE FOR SHARE", [input.assignedTechnicianId])
           if (!row) throw new ApiError(400, 'اختر مهندسًا نشطًا.')
           engineer = row
         }

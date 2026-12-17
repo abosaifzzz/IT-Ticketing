@@ -71,12 +71,13 @@ export function CreateTicketApi() {
     event.preventDefault()
     if (lock.current) return
     if (onBehalf && !colleague) { setError('ابحث عن الموظف صاحب المشكلة واختره من القائمة.'); return }
-    if (!form.category || !form.description.trim() || !departments.length || (chooseDepartment && !departments.some((item) => item.id === form.departmentId))) {
-      setError(onBehalf ? 'أكمل تفاصيل المشكلة واختر قسم الموظف.' : 'أكمل تفاصيل المشكلة واختر قسمًا نشطًا من ملفك الشخصي.'); return
+    if (!form.category || !departments.length || (chooseDepartment && !departments.some((item) => item.id === form.departmentId))) {
+      setError(onBehalf ? 'اختر تصنيف العطل وقسم الموظف.' : 'اختر تصنيف العطل وقسمًا نشطًا من ملفك الشخصي.'); return
     }
     const anydesk = normalizeAnydeskId(form.anydeskId)
     if (!anydesk.valid) { setError(ANYDESK_ERROR); return }
-    const payload = { category: form.category, subcategory: form.subcategory, description: form.description, ...(chooseDepartment ? { departmentId: form.departmentId } : {}), ...(anydesk.value ? { anydeskId: anydesk.value } : {}), ...(onBehalf ? { reportFor, reporterUserId: colleague.id } : {}) }
+    const subcategoryName = category?.subcategories?.find((item) => item.id === form.subcategory)?.name
+    const payload = { category: form.category, subcategory: form.subcategory, description: form.description, titleFallback: [category?.name, subcategoryName].filter(Boolean).join(' — '), ...(chooseDepartment ? { departmentId: form.departmentId } : {}), ...(anydesk.value ? { anydeskId: anydesk.value } : {}), ...(onBehalf ? { reportFor, reporterUserId: colleague.id } : {}) }
     const fingerprint = JSON.stringify(payload)
     lock.current = true; setBusy(true); setError('')
     try {
@@ -114,7 +115,7 @@ export function CreateTicketApi() {
       </div>
       <div className="form-grid mt-6"><label><span className="field-label">تصنيف العطل *</span><select className="field-input" name="category" value={form.category} onChange={change} disabled={busy} required><option value="">اختر التصنيف</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label className={!category ? 'dependent-field-disabled' : undefined}><span className="field-label">التصنيف الفرعي</span><select className="field-input" name="subcategory" value={form.subcategory} onChange={change} disabled={!category || busy}><option value="">{category ? 'بدون تصنيف فرعي' : 'اختر التصنيف أولًا'}</option>{category?.subcategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div>
       <label className="mt-5 block sm:max-w-sm"><span className="field-label">معرّف AnyDesk — اختياري</span><input className="field-input" name="anydeskId" value={form.anydeskId} onChange={change} disabled={busy} dir="ltr" inputMode="text" autoComplete="off" maxLength={64} placeholder="123 456 789" aria-describedby="anydesk-hint" /><span id="anydesk-hint" className="mt-1 block text-xs text-muted">{onBehalf ? 'إن كان برنامج AnyDesk مثبتًا على جهاز الموظف، اكتب الرقم الظاهر فيه ليتمكن فريق الدعم من الاتصال بالجهاز عن بُعد.' : 'إن كان برنامج AnyDesk مثبتًا على جهازك، اكتب الرقم الظاهر فيه ليتمكن فريق الدعم من الاتصال بجهازك عن بُعد.'}</span></label>
-      <label className="mt-5 block"><span className="field-label">تفاصيل المشكلة *</span><textarea className="field-textarea" name="description" value={form.description} onChange={change} disabled={busy} maxLength={4000} required /></label>
+      <label className="mt-5 block"><span className="field-label">تفاصيل المشكلة — اختياري</span><textarea className="field-textarea" name="description" value={form.description} onChange={change} disabled={busy} maxLength={4000} /></label>
       <div className="mt-5 flex flex-wrap gap-3"><Button type="submit" disabled={busy || !ownProfileReady}>{busy ? 'جارٍ إرسال الطلب...' : 'إرسال الطلب'}</Button><Button type="button" variant="secondary" onClick={() => navigate('/employee')}>إلغاء</Button></div>
     </form>
   </div>

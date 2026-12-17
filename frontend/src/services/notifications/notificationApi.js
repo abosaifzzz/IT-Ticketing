@@ -1,4 +1,4 @@
-export const apiNotificationLabels=Object.freeze({new_ticket:'بلاغ جديد',ticket_assignment:'إسناد بلاغ',ticket_resolved:'تم حل البلاغ',ticket_reopened:'إعادة فتح البلاغ',ticket_started:'بدء العمل على البلاغ',ticket_pending:'تعليق البلاغ',asset_event:'تحديث الأصول التقنية'})
+export const apiNotificationLabels=Object.freeze({new_ticket:'بلاغ جديد',ticket_assignment:'إسناد بلاغ',ticket_resolved:'تم حل البلاغ',ticket_reopened:'إعادة فتح البلاغ',ticket_cancelled:'إلغاء البلاغ',ticket_started:'بدء العمل على البلاغ',ticket_pending:'تعليق البلاغ',asset_event:'تحديث الأصول التقنية'})
 export function notificationRoute(item,role){
  if(!['employee','technician','manager'].includes(role))return null
  if(item.type==='asset_event'&&role!=='employee'){
@@ -17,5 +17,9 @@ export function createNotificationApi(client){
   state(since,signal){return client.request('/notifications/state'+(since===null?'':'?'+query({since},['since'])),{signal})},
   read(id){return client.request('/notifications/'+encodeURIComponent(id)+'/read',{method:'PATCH',body:{}})},
   readAll(){return client.request('/notifications/read-all',{method:'POST',body:{}})},
+  // Telegram delivery: status, a one-time t.me link (valid 15 minutes) and unlinking.
+  telegramStatus(signal){return client.request('/notifications/telegram',{signal})},
+  telegramLink(){return client.request('/notifications/telegram/link',{method:'POST',body:{}})},
+  telegramUnlink(){return client.request('/notifications/telegram',{method:'DELETE'})},
  }
 }

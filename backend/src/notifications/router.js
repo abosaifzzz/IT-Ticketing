@@ -1,11 +1,13 @@
 import { Router } from "express";
 import { ApiError, invalid, uuid } from "../management/validation.js";
 import { emptyBody, notificationFilters, revision } from "./validation.js";
+import { TELEGRAM_ROLES } from "./telegram.js";
 
 export function createNotificationRouter({
   authService,
   cookieName,
   repository,
+  telegram,
   intervalMs = 2000,
   heartbeatMs = 15000,
 }) {
@@ -36,6 +38,25 @@ export function createNotificationRouter({
       changed: since === null || since !== snapshot.revision,
       pollAfterMs: 15000,
     });
+  });
+  // Telegram link for the signed-in account (see telegram.js). Disabled cleanly when no bot is configured.
+  const telegramRole = (req) => { if (!TELEGRAM_ROLES.includes(req.user.role)) throw new ApiError(403, "إشعارات تيليجرام متاحة للمهندسين والمديرين فقط."); };
+  router.get("/telegram", async (req, res) => {
+    if (Object.keys(req.query).length) invalid();
+    if (!TELEGRAM_ROLES.includes(req.user.role)) return res.json({ enabled: false, linked: false, allowed: false });
+    res.json(telegram ? await telegram.status(req.user.id) : { enabled: false, linked: false });
+  });
+  router.post("/telegram/link", async (req, res) => {
+    emptyBody(req.body);
+    telegramRole(req);
+    if (!telegram?.enabled) throw new ApiError(503, "إشعارات تيليجرام غير مفعّلة على الخادم.");
+    try { res.json(await telegram.createLink(req.user.id)); }
+    catch (error) { if (error.status === 503) throw new ApiError(503, "إشعارات تيليجرام غير متاحة حاليًا. حاول لاحقًا."); throw error; }
+  });
+  router.delete("/telegram", async (req, res) => {
+    telegramRole(req);
+    if (!telegram) throw new ApiError(503, "إشعارات تيليجرام غير مفعّلة على الخادم.");
+    res.json(await telegram.unlink(req.user.id));
   });
   router.get("/unread-count", async (req, res) => {
     if (Object.keys(req.query).length) invalid();

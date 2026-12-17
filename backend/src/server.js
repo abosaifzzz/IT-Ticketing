@@ -14,6 +14,7 @@ import { createMySqlTicketRepository } from './repositories/mysqlTicketRepositor
 import { createMySqlTicketWorkflowRepository } from './repositories/mysqlTicketWorkflowRepository.js'
 import { createMySqlAssetRepository } from './repositories/mysqlAssetRepository.js'
 import { createNotificationService } from './notifications/service.js'
+import { createTelegramService } from './notifications/telegram.js'
 import { createMySqlNotificationRepository } from './repositories/mysqlNotificationRepository.js'
 import { createMySqlReportRepository } from './repositories/mysqlReportRepository.js'
 import { createMySqlDashboardRepository } from './repositories/mysqlDashboardRepository.js'
@@ -44,7 +45,8 @@ try {
   const provider = await createLocalPasswordProvider(users)
   const administrationRepository=createAdministrationRepository(pool)
   const authService = createAuthService({ provider, sessions,administrationPolicy:()=>administrationRepository.runtimePolicy() })
-  const notifications = createNotificationService()
+  const telegram = createTelegramService({ pool, token: config.telegramBotToken })
+  const notifications = createNotificationService({ telegram: telegram.enabled, appOrigin: config.appOrigin })
   const managementRepositories = {
     departments: createMySqlReferenceRepository(pool, 'departments'),
     categories: createMySqlReferenceRepository(pool, 'categories'),
@@ -52,10 +54,12 @@ try {
     itUsers: createMySqlItUserRepository(pool),
     employees: createMySqlEmployeeDirectoryRepository(pool),
   }
-  const app = createApp({ authService, config,administrationRepository,profileRepository:createProfileRepository(pool), managementRepositories, ticketRepository: createMySqlTicketRepository(pool, { notifications }), ticketWorkflowRepository: createMySqlTicketWorkflowRepository(pool, { notifications }), assetRepository: createMySqlAssetRepository(pool), assetManagementRepository:createAssetManagementRepository(pool), notificationRepository: createMySqlNotificationRepository(pool), reportRepository: createMySqlReportRepository(pool), dashboardRepository: createMySqlDashboardRepository(pool) })
+  const app = createApp({ telegramService: telegram, authService, config,administrationRepository,profileRepository:createProfileRepository(pool), managementRepositories, ticketRepository: createMySqlTicketRepository(pool, { notifications }), ticketWorkflowRepository: createMySqlTicketWorkflowRepository(pool, { notifications }), assetRepository: createMySqlAssetRepository(pool), assetManagementRepository:createAssetManagementRepository(pool), notificationRepository: createMySqlNotificationRepository(pool), reportRepository: createMySqlReportRepository(pool), dashboardRepository: createMySqlDashboardRepository(pool) })
   const server = app.listen(config.port, () => console.log(`API listening on port ${config.port}`))
+  telegram.start()
 
   async function shutdown() {
+    telegram.stop()
     app.locals.closeNotificationStreams?.()
     server.close(async () => {
       await app.locals.closeAdministrationJobs?.()

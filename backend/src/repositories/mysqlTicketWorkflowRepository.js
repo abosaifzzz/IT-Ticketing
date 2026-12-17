@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { ApiError } from '../management/validation.js'
-import { requireActionRole, transition, workingStatuses } from '../tickets/workflow.js'
+import { cancellableStatuses, requireActionRole, transition, workingStatuses } from '../tickets/workflow.js'
 import { ticketDetails, mapTicket, employeeCanAccess } from '../tickets/ticketView.js'
 import { notificationTypesForHistory } from '../notifications/service.js'
 
@@ -23,16 +23,22 @@ export function createMySqlTicketWorkflowRepository(pool, { notifications } = {}
           if (!actor?.is_active || actor.role !== user.role) throw new ApiError(403, 'الطلب غير مسموح.')
           const [[ticket]] = await connection.execute('SELECT * FROM tickets WHERE id = ? FOR UPDATE', [id])
           if (!ticket) throw new ApiError(404, 'البلاغ غير موجود.')
-          if (!['assign', 'claim'].includes(action)) {
+          // Employees cancel only their own tickets. Engineers and managers may cancel any ticket.
+          if (!['assign', 'claim'].includes(action) && !(action === 'cancel' && actor.role !== 'employee')) {
             const allowed = actor.role === 'employee' ? employeeCanAccess(ticket, actor) : ticket.assigned_technician_id === actor.id
             if (!allowed) throw new ApiError(404, 'البلاغ غير موجود.')
           }
           if (input.expectedVersion !== undefined && ticket.version !== input.expectedVersion) throw new ApiError(409, 'تم تعديل البلاغ. حدّث الصفحة وحاول مجددًا.')
           const now = new Date(), changes = {}, events = []
           const event = (type, status, note = null, data = null, visibility = 'public') => events.push({ type, status, note, data, visibility })
+          if (ticket.status === 'cancelled' && action !== 'cancel') throw new ApiError(409, 'تم إلغاء هذا البلاغ ولا يمكن تعديله.')
           if (action === 'assign' || action === 'claim') {
             const engineer = action === 'claim' ? actor : actors.get(input.technicianId)
-            if (!engineer?.is_active || engineer.role !== 'technician') throw new ApiError(400, 'اختر مهندسًا نشطًا.')
+            // A manager may assign a ticket to an active engineer, to another active manager, or to themselves.
+            // A claim is always the engineer themselves.
+            const selfAssign = action === 'assign' && engineer?.id === actor.id
+            if (!engineer?.is_active || !(engineer.role === 'technician' || (action === 'assign' && engineer.role === 'manager'))) throw new ApiError(400, 'اختر مهندسًا أو مديرًا نشطًا.')
+            if (selfAssign && ['resolved', 'closed'].includes(ticket.status)) throw new ApiError(409, 'حالة البلاغ لا تسمح بهذا الإجراء.')
             if (action === 'claim' && (!actor.is_available || ticket.status !== 'new' || ticket.assigned_technician_id)) {
               throw new ApiError(409, 'البلاغ غير متاح للتولي أو المهندس غير متاح حاليًا.')
             }
@@ -54,11 +60,17 @@ export function createMySqlTicketWorkflowRepository(pool, { notifications } = {}
               assignedByManagerId: changes.assigned_by_manager_id, assignedByManagerName: changes.assigned_by_manager_name,
               assignedByTechnicianId: changes.assigned_by_technician_id, assignedByTechnicianName: changes.assigned_by_technician_name,
             })
-            // An engineer who claims a ticket is starting on it: record the start in the same transaction.
-            if (action === 'claim') {
+            // An engineer who claims a ticket, or a manager who takes it, is starting on it:
+            // record the start in the same transaction. Pending/reopened tickets keep their status.
+            if (action === 'claim' || (selfAssign && status === 'assigned')) {
               changes.status = 'in_progress'
               event('status', 'in_progress', null, { previousStatus: status })
             }
+          } else if (action === 'cancel') {
+            if (ticket.status === 'cancelled') throw new ApiError(409, 'تم إلغاء هذا البلاغ مسبقًا.')
+            if (!cancellableStatuses.includes(ticket.status)) throw new ApiError(409, 'لا يمكن إلغاء بلاغ تم حله أو إغلاقه.')
+            Object.assign(changes, { status: 'cancelled', cancelled_at: now, cancellation_reason: input.text, cancelled_by_name: actor.full_name, cancelled_by_role: actor.role })
+            event('cancellation', 'cancelled', input.text, { previousStatus: ticket.status })
           } else if (action === 'status') {
             changes.status = transition(input.status, ticket.status)
             changes.pending_reason = input.status === 'pending' ? input.text : null

@@ -21,7 +21,7 @@ export function createEmployeeTicketApi(client) {
       // the server derives the owner from the session. reporterUserId only names the affected colleague.
       const body = { categoryId: form.category,
         ...(form.reportFor === 'other' ? { createdFor: 'other', reporterUserId: form.reporterUserId } : {}),
-        title: deriveTicketTitle(form.description), description: form.description.trim(), clientRequestId,
+        title: deriveTicketTitle(form.description, form.titleFallback), description: form.description.trim(), clientRequestId,
         ...(form.departmentId ? { departmentId: form.departmentId } : {}),
         ...(form.anydeskId ? { anydeskId: form.anydeskId } : {}),
         ...(form.subcategory ? { subcategoryId: form.subcategory } : {}) }
@@ -29,6 +29,7 @@ export function createEmployeeTicketApi(client) {
     },
     comment(ticket, text) { return item('/tickets/' + ticket.id + '/comments', { method: 'POST', body: { text, expectedVersion: ticket.version } }) },
     confirm(ticket) { return item('/tickets/' + ticket.id + '/confirm-resolution', { method: 'POST', body: { expectedVersion: ticket.version } }) },
+    cancel(ticket, reason) { return item('/tickets/' + ticket.id + '/cancel', { method: 'POST', body: { reason, expectedVersion: ticket.version } }) },
     reopen(ticket, reason) { return item('/tickets/' + ticket.id + '/reopen', { method: 'POST', body: { reason, expectedVersion: ticket.version } }) },
   }
 }

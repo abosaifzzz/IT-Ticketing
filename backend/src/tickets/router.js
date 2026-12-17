@@ -25,7 +25,7 @@ export function createTicketRouter({ authService, cookieName, repository, workfl
   })
   if (workflowRepository) {
     for (const [path, action] of [['assignment', 'assign'], ['claim', 'claim'], ['status', 'status'], ['notes', 'note'],
-      ['comments', 'comment'], ['confirm-resolution', 'confirm'], ['reopen', 'reopen']]) {
+      ['comments', 'comment'], ['confirm-resolution', 'confirm'], ['reopen', 'reopen'], ['cancel', 'cancel']]) {
       router.post(`/:id/${path}`, async (req, res) => {
         requireActionRole(action, req.user.role)
         const input = workflowInput(action, req.body)

@@ -1,6 +1,8 @@
 import { ApiError, invalid, uuid } from '../management/validation.js'
 
 const working = ['assigned', 'in_progress', 'pending', 'reopened']
+// Open tickets may be cancelled. Resolved/closed tickets follow the confirm/reopen flow and a cancelled ticket is final.
+const cancellable = ['new', ...working]
 export function transition(action, status) {
   const allowed = { in_progress: ['assigned', 'pending', 'reopened'], pending: ['assigned', 'in_progress', 'reopened'],
     resolved: working, confirm: ['resolved', 'closed'], reopen: ['resolved', 'closed'] }
@@ -24,7 +26,7 @@ export function workflowInput(action, body = {}) {
     assign: ['technicianId', 'expectedVersion'], claim: ['expectedVersion'],
     status: ['status', 'pendingReason', 'solutionDescription', 'expectedVersion'],
     note: ['text', 'visibility', 'expectedVersion'], comment: ['text', 'expectedVersion'],
-    confirm: ['expectedVersion'], reopen: ['reason', 'expectedVersion'],
+    confirm: ['expectedVersion'], reopen: ['reason', 'expectedVersion'], cancel: ['reason', 'expectedVersion'],
   }[action]
   if (!allowed || !body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((key) => !allowed.includes(key))) invalid()
   const expectedVersion = body.expectedVersion
@@ -47,14 +49,17 @@ export function workflowInput(action, body = {}) {
     if (!['public', 'internal'].includes(input.visibility)) invalid()
   }
   if (action === 'note' || action === 'comment') input.text = workflowText(body.text)
+  if (action === 'cancel') input.text = workflowText(body.reason, 2000)
   if (action === 'reopen') input.text = workflowText(body.reason, 2000, true) || 'أفاد الموظف بأن المشكلة ما زالت موجودة'
   return input
 }
 
 export function requireActionRole(action, role) {
-  const roles = { assign: ['manager'], claim: ['technician'], status: ['technician'], note: ['technician'],
-    comment: ['employee'], confirm: ['employee'], reopen: ['employee'] }
+  // A manager may work (status/notes) only tickets assigned to themselves; the repository enforces that.
+  const roles = { assign: ['manager'], claim: ['technician'], status: ['technician', 'manager'], note: ['technician', 'manager'],
+    comment: ['employee'], confirm: ['employee'], reopen: ['employee'], cancel: ['employee', 'technician', 'manager'] }
   if (!roles[action]?.includes(role)) throw new ApiError(403, 'الطلب غير مسموح.')
 }
 
 export const workingStatuses = Object.freeze(working)
+export const cancellableStatuses = Object.freeze(cancellable)

@@ -6,6 +6,7 @@ const kinds = {
   comment: () => ({ label: 'تعليق الموظف', tone: 'employee' }),
   resolution: () => ({ label: 'تم الحل — وصف الحل', tone: 'resolved' }),
   reopened: () => ({ label: 'سبب إعادة الفتح', tone: 'employee' }),
+  cancellation: () => ({ label: 'سبب الإلغاء', tone: 'cancelled' }),
 }
 
 export function buildTicketFeed(ticket) {
@@ -27,4 +28,5 @@ export const feedToneClass = {
   employee: 'border-sky-500',
   pending: 'border-orange-500',
   resolved: 'border-emerald-500',
+  cancelled: 'border-zinc-500',
 }

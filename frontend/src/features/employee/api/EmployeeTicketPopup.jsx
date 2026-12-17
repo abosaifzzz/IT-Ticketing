@@ -17,5 +17,6 @@ export function EmployeeTicketPopup({ id, onClose, onChanged }) {
   </section></div>
   return <TicketDetailsModal key={id} ticket={query.data} onClose={onClose}
     onStatusChange={(status, reason = '') => run((ticket) => status === 'closed' ? service.confirm(ticket) : service.reopen(ticket, reason))}
-    onAddComment={(text) => run((ticket) => service.comment(ticket, text))} />
+    onAddComment={(text) => run((ticket) => service.comment(ticket, text))}
+    onCancel={(reason) => run((ticket) => service.cancel(ticket, reason))} />
 }

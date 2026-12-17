@@ -22,6 +22,7 @@ export function EngineerTicketDetailsApi() {
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(null)
   const [pending, setPending] = useState(''), [solution, setSolution] = useState(''), [note, setNote] = useState(''), [visibility, setVisibility] = useState('public')
   const [search, setSearch] = useState(''), [page, setPage] = useState(1), [selected, setSelected] = useState('')
+  const [cancelOpen, setCancelOpen] = useState(false), [cancelReason, setCancelReason] = useState('')
   const lock = useRef(false)
   const ticket = query.data
   const canEdit = ticket?.assignedTechnicianId === user.id
@@ -46,8 +47,9 @@ export function EngineerTicketDetailsApi() {
       await ownQuery.refresh(true)
     } finally { lock.current = false; setBusy(false) }
   }
-  const run = async (action, success) => {
-    if (lock.current || !canEdit) return false
+  // anyTicket: actions every engineer may take on any ticket (cancellation), not only the assigned one.
+  const run = async (action, success, anyTicket = false) => {
+    if (lock.current || (!canEdit && !anyTicket)) return false
     lock.current = true; setBusy(true); setMessage(null)
     try { const updated = await action(); query.update(updated); setMessage({ success: true, text: success }); return true }
     catch (error) {
@@ -59,6 +61,7 @@ export function EngineerTicketDetailsApi() {
   }
   const submitPending = async (event) => { event.preventDefault(); if (pending.trim() && await run(() => service.pending(ticket, pending), 'تم تعليق التذكرة وتسجيل السبب.')) setPending('') }
   const submitSolution = async (event) => { event.preventDefault(); if (solution.trim() && await run(() => service.resolve(ticket, solution), 'تم تسجيل الحل وإرسال التذكرة للموظف لتأكيد النتيجة.')) setSolution('') }
+  const submitCancel = async (event) => { event.preventDefault(); if (cancelReason.trim() && await run(() => service.cancel(ticket, cancelReason.trim()), 'تم إلغاء التذكرة وتسجيل السبب.', true)) { setCancelReason(''); setCancelOpen(false) } }
   const submitNote = async (event) => { event.preventDefault(); if (note.trim() && await run(() => service.note(ticket, note, visibility), visibility === 'internal' ? 'تمت إضافة التعليق الداخلي.' : 'تمت إضافة التعليق.')) setNote('') }
   const linkAsset = async (event) => {
     event.preventDefault()
@@ -74,7 +77,8 @@ export function EngineerTicketDetailsApi() {
   const feed = buildTicketFeed(ticket)
   const canComment = canEdit && ticket.status !== 'new'
   const linkedAssets = ticket.linkedAssets ?? []
-  const canLink = canEdit && !['resolved', 'closed'].includes(ticket.status)
+  const canLink = canEdit && !['resolved', 'closed', 'cancelled'].includes(ticket.status)
+  const canCancel = ['new', 'assigned', 'in_progress', 'pending', 'reopened'].includes(ticket.status)
   return <div className="mx-auto min-w-0 max-w-7xl [overflow-wrap:anywhere]">
     <Link to="/technician/tickets" className="mb-5 block font-bold text-primary-600">العودة إلى جميع التذاكر</Link>
     <div className="page-heading"><div><p className="eyebrow break-all"><bdi dir="ltr" title={ticket.reference}>{formatTicketReference(ticket)}</bdi></p><h1>{ticket.title}</h1><p className="whitespace-pre-wrap">{ticket.description}</p></div><StatusBadge status={ticket.status} /></div>
@@ -105,6 +109,8 @@ export function EngineerTicketDetailsApi() {
         <Button type="submit" disabled={busy || !note.trim()} className="mt-3">إضافة التعليق</Button></fieldset></form>}
       <div className="mt-5 space-y-3">{feed.map((item) => <article key={item.id} className={`rounded-xl border-s-4 bg-canvas p-4 ${feedToneClass[item.tone]}`}><div className="flex flex-wrap justify-between gap-2"><strong className="text-ink">{item.authorName}</strong><span className="text-sm font-bold text-muted">{item.label}</span></div><p className="mt-2 whitespace-pre-wrap text-ink">{item.text}</p><time className="mt-2 block text-xs text-muted">{date.format(new Date(item.createdAt))}</time></article>)}{!feed.length && <p className="text-muted">لا توجد تعليقات حتى الآن.</p>}</div>
     </section>
+    {canCancel && <section className="content-card mt-6"><h2 className="text-lg font-extrabold text-ink">إلغاء التذكرة</h2><p className="mt-1 text-sm text-muted">يمكن لأي مهندس إلغاء تذكرة مفتوحة. يجب كتابة السبب، وسيُبلَّغ الموظف والمدير والمهندس المسؤول.</p>
+      {!cancelOpen ? <Button type="button" variant="secondary" className="mt-4" disabled={busy} onClick={() => setCancelOpen(true)}>إلغاء التذكرة</Button> : <form onSubmit={submitCancel} className="mt-4"><label><span className="field-label">سبب الإلغاء *</span><textarea name="cancellationReason" required maxLength={2000} value={cancelReason} disabled={busy} onChange={(event) => setCancelReason(event.target.value)} className="field-textarea" placeholder="اكتب سبب إلغاء التذكرة" /></label><div className="mt-3 flex flex-col gap-3 sm:flex-row"><Button type="submit" variant="danger" disabled={busy || !cancelReason.trim()}>تأكيد الإلغاء</Button><Button type="button" variant="secondary" disabled={busy} onClick={() => setCancelOpen(false)}>رجوع</Button></div></form>}</section>}
     <div className="mt-6"><TicketTimeline ticket={ticket} audience="technician" /></div>
   </div>
 }

@@ -21,6 +21,7 @@ export function createEngineerTicketApi(client) {
     start(ticket) { return action(ticket, 'status', { status: 'in_progress' }) },
     pending(ticket, pendingReason) { return action(ticket, 'status', { status: 'pending', pendingReason }) },
     resolve(ticket, solutionDescription) { return action(ticket, 'status', { status: 'resolved', solutionDescription }) },
+    cancel(ticket, reason) { return action(ticket, 'cancel', { reason }) },
     note(ticket, text, visibility) { return action(ticket, 'notes', { text, visibility }) },
     manual(form, clientRequestId) {
       return item('/tickets', { method: 'POST', body: {
@@ -30,7 +31,7 @@ export function createEngineerTicketApi(client) {
           reporterName: form.reporterName.trim(),
           managementPosition: form.managementPosition.trim(),
         }),
-        title: deriveTicketTitle(form.description), description: form.description.trim(),
+        title: deriveTicketTitle(form.description, form.titleFallback), description: form.description.trim(),
         // IT tickets are direct commands without a fault category.
         ...(form.requesterType === 'it_internal' ? {} : { categoryId: form.category, ...(form.subcategory ? { subcategoryId: form.subcategory } : {}) }), clientRequestId,
         ...(form.anydeskId ? { anydeskId: form.anydeskId } : {}),

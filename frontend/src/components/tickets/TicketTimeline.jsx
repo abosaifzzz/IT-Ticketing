@@ -8,6 +8,7 @@ function eventLabel(event, audience) {
   // Employees read their own actions in the first person.
   const self = audience === 'employee'
   if (event.type === 'reopened') return 'أُعيد فتح الطلب'
+  if (event.type === 'cancellation') return self && event.actorRole === 'employee' ? 'ألغيتَ الطلب' : `تم إلغاء الطلب بواسطة ${event.actorName ?? ''}`.trim()
   if (event.type === 'confirmation') return self ? 'أكدتَ حل المشكلة' : 'أكد الموظف حل المشكلة'
   if (event.type === 'comment') return self ? 'أضفتَ تعليقًا' : 'أضاف الموظف تعليقًا'
   if (event.type === 'technician_note') return event.visibility === 'internal' ? 'أضاف المهندس ملاحظة داخلية' : 'أضاف المهندس ملاحظة عامة'
@@ -19,13 +20,17 @@ function eventLabel(event, audience) {
 export function TicketTimeline({ ticket, audience = 'employee' }) {
   const history = (ticket.history ?? []).filter((event) => audience !== 'employee' || event.visibility !== 'internal')
   const includesPending = history.some((event) => event.status === 'pending')
-  const steps = includesPending ? ['new', 'assigned', 'in_progress', 'pending', 'resolved', 'closed'] : baseSteps
+  const allSteps = includesPending ? ['new', 'assigned', 'in_progress', 'pending', 'resolved', 'closed'] : baseSteps
+  // A cancelled ticket shows only the stages it reached, then the cancellation.
+  const cancelled = ticket.status === 'cancelled'
+  const steps = cancelled ? [...allSteps.filter((status) => history.some((event) => event.status === status)), 'cancelled'] : allSteps
   const lastReopening = history.findLastIndex((event) => event.type === 'reopened' || event.status === 'reopened')
   const lastResolution = history.findLastIndex((event) => event.type === 'resolution' || event.status === 'resolved')
-  const hasUnresolvedReopening = ticket.status === 'reopened' || (lastReopening > lastResolution && !['resolved', 'closed'].includes(ticket.status))
+  const hasUnresolvedReopening = !cancelled && (ticket.status === 'reopened' || (lastReopening > lastResolution && !['resolved', 'closed'].includes(ticket.status)))
 
   return <section className="content-card">
     <h2 className="text-lg font-extrabold text-ink">مسار الطلب</h2>
+    {cancelled && <p className="mt-2 rounded-xl bg-zinc-100 p-3 text-sm font-bold text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200">تم إلغاء هذا الطلب{ticket.cancelledByName ? ` بواسطة ${ticket.cancelledByName}` : ''}.{ticket.cancellationReason && <span className="mt-1 block font-normal">السبب: {ticket.cancellationReason}</span>}</p>}
     {hasUnresolvedReopening && <p className="mt-2 rounded-xl bg-amber-50 p-3 text-sm font-bold text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"><RotateCcw className="ml-2 inline" size={17} />تمت إعادة فتح هذا الطلب؛ الحل السابق ليس نهائيًا.</p>}
 
     <div className="mt-6 grid gap-2 sm:grid-flow-col sm:auto-cols-fr" aria-label="تقدم حالة الطلب">

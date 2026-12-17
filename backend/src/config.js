@@ -26,6 +26,8 @@ export function loadConfig() {
     appOrigin,
     // Express trust-proxy setting. Default: only same-machine proxies. Override with TRUST_PROXY (e.g. a proxy subnet).
     trustProxy: process.env.TRUST_PROXY || "loopback",
+    // Optional. When set, ticket notifications are also delivered through this Telegram bot.
+    telegramBotToken: process.env.TELEGRAM_BOT_TOKEN?.trim() || null,
     database: {
       host: required('DB_HOST'),
       port: integer('DB_PORT', 3306),

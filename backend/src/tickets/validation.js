@@ -8,7 +8,7 @@ export const IT_TICKET_REPORTER_NAME = 'قسم تكنولوجيا المعلوم
 export const IT_TICKET_CATEGORY_LABEL = 'بلاغ تقنية المعلومات'
 export const IT_TICKET_SUBCATEGORY_LABEL = 'مهمة داخلية'
 
-export const ticketStatuses = Object.freeze(['new', 'assigned', 'in_progress', 'pending', 'resolved', 'closed', 'reopened'])
+export const ticketStatuses = Object.freeze(['new', 'assigned', 'in_progress', 'pending', 'resolved', 'closed', 'reopened', 'cancelled'])
 
 function optionalText(value, max) {
   return value === undefined || value === '' ? '' : text(value, max)
@@ -80,7 +80,7 @@ export function ticketInput(body, user) {
   if (!internal&&!accountReporter&&(!reporterEmployeeId || body.reporterName !== undefined) && reporterName.length < 2) invalid()
   if (typeof body.description !== 'string') invalid()
   const description = body.description.trim().normalize('NFC')
-  if (!description || description.length > 4000 || [...description].some((char) => {
+  if ((internal && !description) || description.length > 4000 || [...description].some((char) => {
     const code = char.charCodeAt(0)
     return (code < 32 && !['\r', '\n', '\t'].includes(char)) || code === 127
   })) invalid()

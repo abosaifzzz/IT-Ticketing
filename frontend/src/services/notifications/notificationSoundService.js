@@ -1,8 +1,10 @@
 import { appEvents, EVENT_NAMES } from '../events/eventBus.js'
 import { localStorageAdapter } from '../storage/localStorageAdapter.js'
 
-const STORAGE_KEY = 'hospital-helpdesk:notification-sound-settings:v1'
-const DEFAULT_SETTINGS = Object.freeze({ enabled: false, muted: false })
+// Sound is on by default for every user. v2 key: settings saved while the default was off are ignored,
+// so everyone starts with sound on. A user who turns it off later keeps that choice.
+const STORAGE_KEY = 'hospital-helpdesk:notification-sound-settings:v2'
+const DEFAULT_SETTINGS = Object.freeze({ enabled: true, muted: false })
 const patterns = Object.freeze({
   new_ticket: Object.freeze([
     { frequency: 659.25, offset: 0, duration: 0.18 },

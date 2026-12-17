@@ -32,6 +32,7 @@ export function createApp({
   assetManagementRepository,
   notificationRepository,
   notificationStreamOptions,
+  telegramService,
   reportRepository,
   dashboardRepository,
   administrationRepository,
@@ -209,6 +210,7 @@ export function createApp({
       authService,
       cookieName,
       repository: notificationRepository,
+      telegram: telegramService,
       ...notificationStreamOptions,
     });
     app.locals.closeNotificationStreams = router.closeStreams;

@@ -1,3 +1,4 @@
+import {returnSetup,templateHandlers} from './groupTemplates.js'
 import {components,trackComponent,endComponent,addStock,allocate,returnGroup,returnCondition,returnConditions,replacePending,returnedStock} from './groupStock.js'
 import {serialFor} from './serial.js'
 import { randomUUID } from 'node:crypto'
@@ -36,18 +37,21 @@ export const simpleType = row => ({ id: row.id, name: row.name, prefix: row.pref
 export const simpleGroup = row => ({ id: row.id, name: row.name, description: row.description ?? '',
   locationId: row.location_id, custodianType: row.employee_id ? 'employee' : row.department_id ? 'department' : 'none',
   custodianId: row.employee_id ?? row.department_id, isActive: Boolean(row.is_active), version: row.version,
+  // TEMPLATE: reusable recipe of types/quantities. SETUP: one issued copy holding real units. BUNDLE: older fixed group.
+  kind: row.group_kind ?? 'BUNDLE', templateId: row.template_id ?? null,
+  custodianName: row.employee_name ?? row.department_name ?? null, createdAt: row.created_at ?? null,
   deletedAt: row.archived_at })
 
-function checkVersion(row, expected) {
+export function checkVersion(row, expected) {
   if (expected !== undefined && row.version !== expected) bad('Record changed; refresh and try again', 409)
 }
-function current(row) { if (row.archived_at) bad('Record has been deleted', 409); if(row.operational_status==='RETIRED'||(row.operational_status==='RESERVED'&&row.technical_condition==='GOOD'))bad('Resolve this legacy retired/reserved state through its existing endpoint first',409) }
+export function current(row) { if (row.archived_at) bad('Record has been deleted', 409); if(row.operational_status==='RETIRED'||(row.operational_status==='RESERVED'&&row.technical_condition==='GOOD'))bad('Resolve this legacy retired/reserved state through its existing endpoint first',409) }
 export function state(condition, assigned) {
   return { technical_condition: ['NEW', 'USED'].includes(condition) ? 'GOOD' : condition==='OUT_OF_SERVICE'?'UNREPAIRABLE':'FAULTY',
     operational_status: condition === 'IN_MAINTENANCE' ? 'IN_MAINTENANCE' : assigned ? 'IN_USE' : ['NEW', 'USED'].includes(condition) ? 'AVAILABLE' : 'RESERVED',
     ...(['NEW', 'USED'].includes(condition) ? { usage_condition: condition } : {}) }
 }
-async function simpleOwner(c, type, custodianId) {
+export async function simpleOwner(c, type, custodianId) {
   if (type === 'none' && custodianId) bad('Unassigned custody cannot include a custodian')
   if (type !== 'none' && !custodianId) bad('Choose a custodian')
   return owner(c, { custodianType: type, employeeId: type === 'employee' ? custodianId : null,
@@ -62,7 +66,9 @@ async function lockedAsset(c, assetId) {
   if (row.workstation_id !== hint.workstation_id) bad('Group membership changed; retry', 409)
   return row
 }
-async function group(c, groupId) {
+// Templates hold no units or custody: edit their components or issue them instead.
+function notTemplate(row) { if (row.group_kind === 'TEMPLATE') bad('This is a group template; edit its components or assign it', 409) }
+export async function group(c, groupId) {
   const row = await one(c, 'am_workstations', groupId)
   current(row)
   if (!row.is_active) bad('Group is inactive', 409)
@@ -256,17 +262,18 @@ export function simpleHandlers() {
       return simpleAsset(saved)
     } },
     ...groupHandlers(),
+    ...templateHandlers(),
   }
 }
 
 function groupHandlers() {
   return {
     simpleGroupCreate: { spec: { name: str(160, true), description: note, locationId: id, ...ownershipSpec }, async run(c, a, b) {
-      const own = await simpleOwner(c, b.custodianType, b.custodianId)
-      if (own.custodian_type !== 'none' && !b.locationId) b.locationId=(await defaultWarehouse(c)).id
+      // New groups are templates: a recipe of asset types and quantities, assigned through /issue.
+      if (b.custodianType !== 'none' || b.custodianId) bad('A group template has no custody; assign it to create an issued copy')
       if (b.locationId) await destination(c, b.locationId)
-      const row = { id: randomUUID(), name: b.name, description: b.description, location_id: b.locationId,
-        department_id: own.department_id, employee_id: own.employee_id, is_active: true, version: 0 }
+      const row = { id: randomUUID(), name: b.name, description: b.description, location_id: b.locationId ?? null,
+        department_id: null, employee_id: null, is_active: true, version: 0, group_kind: 'TEMPLATE', created_at: new Date() }
       await insert(c, 'am_workstations', row)
       await audit(c, a, 'workstation', row.id, 'GROUP_CREATE', null, simpleGroup(row))
       return simpleGroup(row)
@@ -284,6 +291,8 @@ function groupHandlers() {
       checkVersion(before, b.expectedVersion)
       const [[members]] = await c.execute('SELECT COUNT(*) n FROM am_assets WHERE workstation_id=?', [b.id])
       const pending=await components(c,b.id)
+      const [[issued]] = await c.execute('SELECT COUNT(*) n FROM am_workstations WHERE template_id=? AND archived_at IS NULL', [b.id])
+      if (issued.n) bad('Return every issued copy of this group before deleting it', 409)
       if (members.n || pending.length || before.department_id || before.employee_id) bad('Return group custody and remove its members before deleting', 409)
       const after = { ...before, is_active: false, archived_at: new Date(), version: before.version + 1 }
       await update(c, 'am_workstations', b.id, { is_active: false, archived_at: after.archived_at, version: after.version })
@@ -292,6 +301,7 @@ function groupHandlers() {
     } },
     simpleGroupAdd: { spec: { id: reqId, assetId: reqId, expectedVersion: version, notes: note }, async run(c, a, b) {
       const parent = await group(c, b.id)
+      notTemplate(parent)
       checkVersion(parent, b.expectedVersion)
       const asset = await one(c, 'am_assets', b.assetId)
       current(asset)
@@ -309,6 +319,7 @@ function groupHandlers() {
     } },
     simpleGroupRemove: { spec: { id: reqId, assetId: reqId, expectedVersion: version, notes: note }, async run(c, a, b) {
       const parent = await group(c, b.id)
+      notTemplate(parent)
       checkVersion(parent, b.expectedVersion)
       const rows=await components(c,parent.id),pending=rows.find(row=>row.source_asset_id===b.assetId&&!row.allocated_asset_id)
       if(pending){await endComponent(c,a,pending);await update(c,'am_workstations',parent.id,{version:parent.version+1});return {...simpleAsset(await one(c,'am_assets',b.assetId)),componentRemoved:true}}
@@ -322,8 +333,14 @@ function groupHandlers() {
     simpleGroupCustody: { spec: { id: reqId, action: choice(['ASSIGN', 'RETURN', 'TRANSFER']), locationId: id,
       ...ownershipSpec, returnCondition, returnConditions, repairConfirmed:optional(boolean), expectedVersion: version, notes: note }, async run(c, a, b) {
       const parent = await group(c, b.id)
+      notTemplate(parent)
       checkVersion(parent, b.expectedVersion)
       b.locationId=(await defaultWarehouse(c,b.locationId)).id
+      if (parent.group_kind === 'SETUP' && b.action === 'ASSIGN') bad('Use transfer for an assigned group', 409)
+      if (parent.group_kind === 'SETUP' && b.action === 'RETURN') {
+        if (b.custodianType !== 'none' || b.custodianId) bad('Return must remove custody')
+        return returnSetup(c, a, parent, b)
+      }
       if (b.action === 'ASSIGN' && (parent.department_id || parent.employee_id)) bad('Use transfer for an assigned group', 409)
       if (b.action === 'RETURN' && (b.custodianType !== 'none' || b.custodianId)) bad('Return must remove custody')
       const own = await simpleOwner(c, b.custodianType, b.custodianId)
@@ -351,6 +368,7 @@ function groupHandlers() {
     simpleGroupReplace: { spec: { id: reqId, oldAssetId: reqId, replacementAssetId: reqId,
       oldLocationId: id, expectedVersion: version, notes: note }, async run(c, a, b) {
       const parent = await group(c, b.id)
+      notTemplate(parent)
       checkVersion(parent, b.expectedVersion)
       if (b.oldAssetId === b.replacementAssetId) bad('Choose a different replacement')
       const locked = {}
@@ -376,6 +394,11 @@ function groupHandlers() {
       const old = await saveAsset(c, a, before, { workstation_id: null, custodian_type: 'none',
         employee_id: null, department_id: null, location_id: oldLocation,
         ...state(simpleCondition(before), false) }, 'REPLACE', b.notes, operation.id)
+      // In an issued setup, a working unit that came from stock goes back into that stock.
+      if (parent.group_kind === 'SETUP' && before.source_asset_id && !before.is_stock && ['NEW', 'USED'].includes(simpleCondition(old))) {
+        await returnedStock(c, a, old, simpleCondition(old), oldLocation, b.notes)
+        await saveAsset(c, a, old, { archived_at: new Date() }, 'MERGE_TO_WAREHOUSE', b.notes)
+      }
       const next = await saveAsset(c, a, replacement, { workstation_id: parent.id, ...own,
         location_id: parent.location_id ?? before.location_id,
         ...state(simpleCondition(replacement), own.custodian_type !== 'none') }, 'REPLACE', b.notes, operation.id)

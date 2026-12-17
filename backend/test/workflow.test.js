@@ -16,9 +16,10 @@ test('workflow transition matrix rejects every unsupported state change', () => 
 })
 
 test('workflow role matrix limits each action to its server-defined role', () => {
-  for (const [action, allowed] of Object.entries({ assign: 'manager', claim: 'technician', status: 'technician', note: 'technician', comment: 'employee', confirm: 'employee', reopen: 'employee' })) {
+  // Managers may update status and add notes, but only on tickets assigned to themselves (enforced in the repository).
+  for (const [action, allowed] of Object.entries({ assign: ['manager'], claim: ['technician'], status: ['technician', 'manager'], note: ['technician', 'manager'], comment: ['employee'], confirm: ['employee'], reopen: ['employee'] })) {
     for (const role of ['employee', 'technician', 'manager']) {
-      if (role === allowed) assert.doesNotThrow(() => requireActionRole(action, role))
+      if (allowed.includes(role)) assert.doesNotThrow(() => requireActionRole(action, role))
       else assert.throws(() => requireActionRole(action, role), (error) => error.status === 403)
     }
   }
@@ -40,4 +41,14 @@ test('workflow validation requires pending reasons, solutions, and assignment ve
   assert.equal(workflowInput('status', { status: 'pending', pendingReason: ' سبب خيالي ' }).text, 'سبب خيالي')
   assert.ok(workflowInput('reopen', {}).text)
   assert.deepEqual(workflowInput('claim', {}), { expectedVersion: undefined })
+})
+
+test('ticket cancellation requires a reason and is open to every ticket role', () => {
+  for (const role of ['employee', 'technician', 'manager']) assert.doesNotThrow(() => requireActionRole('cancel', role))
+  assert.throws(() => requireActionRole('cancel', 'admin'), { status: 403 })
+  assert.equal(workflowInput('cancel', { reason: '  تم حل المشكلة ذاتيًا  ', expectedVersion: 3 }).text, 'تم حل المشكلة ذاتيًا')
+  for (const body of [{}, { reason: '' }, { reason: '   ' }, { reason: 'x'.repeat(2001) }, { reason: 'ok', status: 'cancelled' }]) {
+    assert.throws(() => workflowInput('cancel', body), { status: 400 })
+  }
+  assert.ok(ticketStatuses.includes('cancelled'))
 })

@@ -1,7 +1,8 @@
 import { formatAnydeskId } from '../../services/tickets/anydesk'
 import { formatTicketReference } from '../../services/tickets/formatTicketReference.js'
 import { CalendarDays, Hash, UserRound, X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Button } from '../ui/Button'
 import { Link } from 'react-router-dom'
 import { ResolutionConfirmation } from './ResolutionConfirmation'
 import { StatusBadge } from './StatusBadge'
@@ -10,8 +11,17 @@ import { TicketTimeline } from './TicketTimeline'
 
 const dateFormatter = new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium', timeStyle: 'short' })
 
-export function TicketDetailsModal({ ticket, onClose, onStatusChange, onAddComment }) {
+const cancellable = ['new', 'assigned', 'in_progress', 'pending', 'reopened']
+
+export function TicketDetailsModal({ ticket, onClose, onStatusChange, onAddComment, onCancel }) {
   const dialog = useRef(null), close = useRef(onClose)
+  const [cancelOpen, setCancelOpen] = useState(false), [cancelReason, setCancelReason] = useState(''), [cancelBusy, setCancelBusy] = useState(false), [cancelError, setCancelError] = useState('')
+  const submitCancel = async (event) => {
+    event.preventDefault()
+    if (cancelBusy || !cancelReason.trim()) return
+    setCancelBusy(true); setCancelError('')
+    try { await onCancel(cancelReason.trim()); setCancelOpen(false); setCancelReason('') } catch (failure) { setCancelError(failure.message || 'تعذر إلغاء الطلب.') } finally { setCancelBusy(false) }
+  }
   close.current = onClose
   const ticketId = ticket?.id
   useEffect(() => {
@@ -47,11 +57,13 @@ export function TicketDetailsModal({ ticket, onClose, onStatusChange, onAddComme
         <div><dt className="text-xs text-muted">الهاتف وقت البلاغ</dt><dd className="mt-1.5 text-sm font-bold text-ink">{ticket.reporterPhone || 'غير متاح'}</dd></div>{ticket.anydeskId && <div><dt className="text-xs text-muted">معرّف AnyDesk</dt><dd className="mt-1.5 text-sm font-bold text-ink"><bdi dir="ltr">{formatAnydeskId(ticket.anydeskId)}</bdi></dd></div>}
         <div><dt className="text-xs text-muted">تصنيف العطل</dt><dd className="mt-1.5 text-sm font-bold text-ink">{ticket.category ?? 'غير مصنف'}</dd></div>
       </dl>
-      <div className="mt-5"><h3 className="text-sm font-extrabold text-ink">وصف العطل</h3><p className="mt-2 text-sm leading-7 text-muted">{ticket.description ?? 'لا يوجد وصف متاح.'}</p></div>
+      <div className="mt-5"><h3 className="text-sm font-extrabold text-ink">وصف العطل</h3><p className="mt-2 text-sm leading-7 text-muted">{ticket.description || 'لا يوجد وصف متاح.'}</p></div>
 
       {onAddComment && <div className="mt-5"><TicketComments ticket={ticket} onAddComment={onAddComment} /></div>}
       <div className="mt-7"><TicketTimeline ticket={ticket} audience="employee" /></div>
 
+      {onCancel && cancellable.includes(ticket.status) && <section className="mt-7 rounded-2xl border border-border bg-canvas p-5"><h2 className="text-lg font-extrabold text-ink">إلغاء الطلب</h2><p className="mt-1 text-sm text-muted">يمكنك إلغاء طلبك إذا لم تعد بحاجة إليه. سيتم إبلاغ فريق تكنولوجيا المعلومات بالسبب.</p>
+        {!cancelOpen ? <Button type="button" variant="secondary" className="mt-4" disabled={cancelBusy} onClick={() => setCancelOpen(true)}>إلغاء الطلب</Button> : <form onSubmit={submitCancel} className="mt-4"><label><span className="field-label">سبب الإلغاء *</span><textarea name="cancellationReason" required maxLength={2000} value={cancelReason} disabled={cancelBusy} onChange={(event) => setCancelReason(event.target.value)} className="field-textarea" placeholder="اكتب سبب إلغاء الطلب" /></label>{cancelError && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{cancelError}</p>}<div className="mt-3 flex flex-col gap-3 sm:flex-row"><Button type="submit" variant="danger" disabled={cancelBusy || !cancelReason.trim()}>تأكيد الإلغاء</Button><Button type="button" variant="secondary" disabled={cancelBusy} onClick={() => setCancelOpen(false)}>رجوع</Button></div></form>}</section>}
       <div className="mt-7"><ResolutionConfirmation ticket={ticket} onConfirm={() => onStatusChange('closed')} onReopen={(reason) => onStatusChange('reopened', reason)} /></div>
       <Link to={`/employee/tickets/${ticket.id}`} onClick={onClose} className="mt-6 inline-flex text-sm font-extrabold text-primary-500 hover:text-primary-700">فتح صفحة التفاصيل الكاملة</Link>
     </section>

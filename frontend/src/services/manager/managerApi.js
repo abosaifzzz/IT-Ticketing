@@ -1,6 +1,8 @@
 import { createEngineerTicketApi } from '../tickets/engineerTicketApi.js'
 const query = (filters, allowed) => new URLSearchParams(Object.entries(filters).filter(([key,value]) => allowed.includes(key) && value !== '' && value !== undefined)).toString()
-export function engineerLabel(user) { return user.fullName + ' — ' + user.activeTicketCount + ' تذكرة نشطة' + (!user.isAvailable ? ' — غير متاح مؤقتًا' : '') }
+// Assignees are engineers and managers. Managers have no availability flag (null), so only an explicit false is shown.
+export function engineerLabel(user) { return user.fullName + (user.role === 'manager' ? ' (مدير)' : '') + ' — ' + user.activeTicketCount + ' تذكرة نشطة' + (user.isAvailable === false ? ' — غير متاح مؤقتًا' : '') }
+export function assigneeOption(user) { return { id: user.id, name: user.fullName, active: user.isActive, available: user.isAvailable ?? true, jobTitle: user.role === 'manager' ? 'مدير' : 'مهندس', role: user.role } }
 export function createManagerApi(client) {
   const engineer = createEngineerTicketApi(client)
   const item = async (path, options) => (await client.request(path, options)).item
@@ -15,7 +17,7 @@ export function createManagerApi(client) {
     async options(signal) {
       const [departments,categories,subcategories,engineers] = await Promise.all([
         ...['departments','fault-categories','fault-subcategories'].map(name => this.records(name,{activeOnly:true},signal)),
-        this.records('it-users',{activeOnly:true,role:'technician'},signal)])
+        this.records('it-users',{activeOnly:true},signal)])
       return {departments:departments.items,categories:categories.items.map(category => ({...category,subcategories:subcategories.items.filter(sub => sub.categoryId === category.id)})),engineers:engineers.items}
     },
     async manual(form,key) {
